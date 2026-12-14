@@ -755,6 +755,20 @@ function doPost(e) {
       handleUrlParams();
     });
 
+    window.addEventListener('popstate', () => {
+      handleUrlParams();
+    });
+
+    function handleUrlParams() {
+      const params = new URLSearchParams(window.location.search);
+      const boxParam = params.get('box');
+      if (boxParam) {
+        openBoxDetail(boxParam, false);
+      } else {
+        navigate('all', false);
+      }
+    }
+
     function updateTestLink(url) {
       const link = document.getElementById('test-endpoint-link');
       if (link) {
