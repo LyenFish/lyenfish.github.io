@@ -567,13 +567,15 @@
           placeholder="https://script.google.com/macros/s/...../exec"
         />
         <p class="helper-text">
-          Leave blank to test in <strong>Demo / Local Mode</strong> (pre-loaded with sample boxes). Your deployed Google Apps Script URL is pre-configured to sync live with Google Sheets.
+          Leave blank to test in <strong>Demo / Local Mode</strong>. Your deployed Google Apps Script URL is pre-configured to sync live with Google Sheets.
+          <a id="test-endpoint-link" href="#" target="_blank" rel="noopener noreferrer" style="color:var(--accent); text-decoration:underline; margin-left:6px;">Test URL in new tab ↗</a>
         </p>
       </div>
 
       <div class="editor-actions" style="margin-bottom:24px;">
         <button class="btn btn-primary" onclick="saveSettings()">Save & Sync</button>
         <button class="btn btn-secondary" onclick="loadBoxes(true)">Refresh Data</button>
+        <a id="test-endpoint-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="text-decoration:none; display:inline-block;">Open URL in Tab ↗</a>
       </div>
 
       <div class="form-group">
@@ -745,6 +747,7 @@ function doPost(e) {
         localStorage.setItem(STORAGE_KEY_URL, savedUrl);
       }
       document.getElementById('apps-script-url').value = savedUrl;
+      updateTestEndpointLink(savedUrl);
 
       await loadBoxes(false);
 
@@ -752,17 +755,10 @@ function doPost(e) {
       handleUrlParams();
     });
 
-    window.addEventListener('popstate', () => {
-      handleUrlParams();
-    });
-
-    function handleUrlParams() {
-      const params = new URLSearchParams(window.location.search);
-      const boxParam = params.get('box');
-      if (boxParam) {
-        openBoxDetail(boxParam, false);
-      } else {
-        navigate('all', false);
+    function updateTestLink(url) {
+      const link = document.getElementById('test-endpoint-link');
+      if (link) {
+        link.href = (url && url.trim()) ? url.trim() : DEFAULT_APPS_SCRIPT_URL;
       }
     }
 
@@ -960,70 +956,6 @@ function doPost(e) {
         // Fallback to JSONP GET mutation if POST fetch is blocked by browser CORS
         return await requestViaJsonp(apiUrl, { payload: JSON.stringify(payloadObj) });
       }
-    }
-
-    async function persistBox(boxName, items, action = 'upsert') {
-      const cleanName = boxName.trim();
-      const idx = boxes.findIndex(b => b.name.toLowerCase() === cleanName.toLowerCase());
-
-      if (action === 'delete') {
-        if (idx > -1) boxes.splice(idx, 1);
-      } else {
-        if (idx > -1) {
-          boxes[idx] = { name: cleanName, items };
-        } else {
-          boxes.push({ name: cleanName, items });
-        }
-      }
-
-      // Save locally immediately
-      localStorage.setItem(STORAGE_KEY_LOCAL_DB, JSON.stringify(boxes));
-
-      const apiUrl = getApiUrl();
-      if (!apiUrl) return { ok: true, local: true };
-
-      // Send to Google Apps Script (text/plain avoids CORS preflight issues)
-      const res = await fetch(apiUrl, {
-        method: 'POST',
-        redirect: 'follow',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action, name: cleanName, items })
-      });
-      const rawText = await res.text();
-      try {
-        return JSON.parse(rawText);
-      } catch (_) {
-        throw new Error(`Unexpected save response: ${rawText.slice(0, 120)}`);
-      }
-    }
-
-    async function persistBox(boxName, items, action = 'upsert') {
-      const cleanName = boxName.trim();
-      const idx = boxes.findIndex(b => b.name.toLowerCase() === cleanName.toLowerCase());
-
-      if (action === 'delete') {
-        if (idx > -1) boxes.splice(idx, 1);
-      } else {
-        if (idx > -1) {
-          boxes[idx] = { name: cleanName, items };
-        } else {
-          boxes.push({ name: cleanName, items });
-        }
-      }
-
-      // Save locally immediately
-      localStorage.setItem(STORAGE_KEY_LOCAL_DB, JSON.stringify(boxes));
-
-      const apiUrl = getApiUrl();
-      if (!apiUrl) return { ok: true, local: true };
-
-      // Send to Google Apps Script (text/plain avoids CORS preflight issues)
-      const res = await fetch(apiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action, name: cleanName, items })
-      });
-      return await res.json();
     }
 
     // =========================================================
@@ -1331,9 +1263,15 @@ function doPost(e) {
     // =========================================================
     // 9. SETTINGS HELPERS (Uses execCommand fallback for iframes)
     // =========================================================
+    function updateTestEndpointLink(url) {
+      const link = document.getElementById('test-endpoint-link');
+      if (link) link.href = url || DEFAULT_APPS_SCRIPT_URL;
+    }
+
     function saveSettings() {
       const url = document.getElementById('apps-script-url').value.trim();
       localStorage.setItem(STORAGE_KEY_URL, url);
+      updateTestEndpointLink(url);
       loadBoxes(true);
     }
 
