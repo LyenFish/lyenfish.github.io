@@ -823,18 +823,32 @@ function doPost(e) {
 
       try {
         if (showFeedback) showBanner('all', 'info', 'Syncing with Google Sheets...');
-        const res = await fetch(apiUrl);
-        const data = await res.json();
+        const res = await fetch(apiUrl, { method: 'GET', redirect: 'follow' });
+        const rawText = await res.text();
+
+        let data;
+        try {
+          data = JSON.parse(rawText);
+        } catch (parseErr) {
+          const looksLikeHtml = /^\s*</.test(rawText);
+          throw new Error(
+            looksLikeHtml
+              ? 'Google returned HTML instead of JSON (check if multiple Google accounts are active on your phone or test opening the /exec link directly in Chrome).'
+              : `Invalid JSON response: ${rawText.slice(0, 120)}`
+          );
+        }
+
         if (data.ok && Array.isArray(data.boxes)) {
           boxes = data.boxes;
           localStorage.setItem(STORAGE_KEY_LOCAL_DB, JSON.stringify(boxes));
           renderBoxList();
+          showBanner('all', '', '');
           if (showFeedback) {
             showBanner('all', 'success', 'Synced with Google Sheets.');
             showBanner('settings', 'success', `Connected! Loaded ${boxes.length} boxes.`);
           }
         } else {
-          throw new Error('Unexpected response format');
+          throw new Error(data.error || 'Unexpected response format from Apps Script.');
         }
       } catch (err) {
         console.error(err);
@@ -845,8 +859,43 @@ function doPost(e) {
           boxes = JSON.parse(JSON.stringify(DEFAULT_DEMO_BOXES));
         }
         renderBoxList();
-        showBanner('all', 'info', 'Showing local/cached inventory (check Google Sheet permissions if offline).');
-        showBanner('settings', 'error', 'Failed to connect to Apps Script URL. Check deployment permissions (Anyone).');
+        showBanner('all', 'info', `Showing cached/local data (${err.message}).`);
+        showBanner('settings', 'error', `Connection failed: ${err.message}`);
+      }
+    }
+
+    async function persistBox(boxName, items, action = 'upsert') {
+      const cleanName = boxName.trim();
+      const idx = boxes.findIndex(b => b.name.toLowerCase() === cleanName.toLowerCase());
+
+      if (action === 'delete') {
+        if (idx > -1) boxes.splice(idx, 1);
+      } else {
+        if (idx > -1) {
+          boxes[idx] = { name: cleanName, items };
+        } else {
+          boxes.push({ name: cleanName, items });
+        }
+      }
+
+      // Save locally immediately
+      localStorage.setItem(STORAGE_KEY_LOCAL_DB, JSON.stringify(boxes));
+
+      const apiUrl = getApiUrl();
+      if (!apiUrl) return { ok: true, local: true };
+
+      // Send to Google Apps Script (text/plain avoids CORS preflight issues)
+      const res = await fetch(apiUrl, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, name: cleanName, items })
+      });
+      const rawText = await res.text();
+      try {
+        return JSON.parse(rawText);
+      } catch (_) {
+        throw new Error(`Unexpected save response: ${rawText.slice(0, 120)}`);
       }
     }
 
