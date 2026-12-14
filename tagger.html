@@ -1,0 +1,1222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tracker — Box & NFC Inventory</title>
+  <!-- Load Tailwind CSS as recommended for modern responsive utilities while keeping our clean dark theme styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0f0f10;
+      --surface: #18181b;
+      --surface-hover: #202024;
+      --input-bg: #121214;
+      --border: #27272a;
+      --border-focus: #3f3f46;
+      --text: #f4f4f5;
+      --text-muted: #a1a1aa;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --danger: #ef4444;
+      --danger-hover: #dc2626;
+      --success: #10b981;
+      --radius: 10px;
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      margin: 0;
+    }
+
+    /* Top Navbar */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 24px;
+      border-bottom: 1px solid var(--border);
+      background-color: var(--bg);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .nav-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .nav-btn {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 7px 14px;
+      border-radius: 7px;
+      font-size: 0.875rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .nav-btn:hover {
+      background: var(--surface-hover);
+      border-color: var(--border-focus);
+    }
+
+    .nav-btn.active {
+      background: #27272a;
+      border-color: #52525b;
+    }
+
+    /* Main Container */
+    main {
+      flex: 1;
+      display: flex;
+      justify-content: center;
+      padding: 32px 16px;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 680px;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px;
+      height: fit-content;
+    }
+
+    h1 {
+      font-size: 1.45rem;
+      font-weight: 700;
+      margin-bottom: 20px;
+      letter-spacing: -0.01em;
+    }
+
+    /* Search Bar */
+    .search-wrapper {
+      position: relative;
+      margin-bottom: 20px;
+    }
+
+    .search-input {
+      width: 100%;
+      background-color: var(--input-bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 11px 14px 11px 38px;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    .search-input:focus {
+      border-color: var(--accent);
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-muted);
+      font-size: 0.95rem;
+      pointer-events: none;
+    }
+
+    .clear-search {
+      position: absolute;
+      right: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 1rem;
+      display: none;
+    }
+
+    /* Box List */
+    .box-list {
+      list-style: none;
+    }
+
+    .box-row {
+      padding: 15px 8px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      border-radius: 6px;
+      transition: background 0.12s;
+    }
+
+    .box-row:last-child {
+      border-bottom: none;
+    }
+
+    .box-row:hover {
+      background-color: var(--surface-hover);
+    }
+
+    .box-row-header {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .box-title {
+      font-size: 0.98rem;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .box-count {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .matched-items {
+      font-size: 0.82rem;
+      color: var(--accent);
+      margin-top: 2px;
+    }
+
+    /* Box Detail / Editor */
+    .items-header {
+      display: grid;
+      grid-template-columns: 1fr 78px 36px;
+      gap: 10px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+      padding: 0 2px;
+    }
+
+    .item-row {
+      display: grid;
+      grid-template-columns: 1fr 78px 36px;
+      gap: 10px;
+      margin-bottom: 10px;
+      align-items: center;
+    }
+
+    .field-input {
+      background-color: var(--input-bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 7px;
+      font-size: 0.92rem;
+      outline: none;
+      width: 100%;
+    }
+
+    .field-input:focus {
+      border-color: var(--accent);
+    }
+
+    .qty-input {
+      text-align: center;
+    }
+
+    .btn-remove {
+      background-color: var(--danger);
+      color: white;
+      border: none;
+      border-radius: 7px;
+      width: 36px;
+      height: 36px;
+      font-size: 1rem;
+      font-weight: bold;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s;
+    }
+
+    .btn-remove:hover {
+      background-color: var(--danger-hover);
+    }
+
+    .editor-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 18px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .btn {
+      padding: 9px 16px;
+      border-radius: 7px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background 0.15s, opacity 0.15s;
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      background-color: #27272a;
+      color: var(--text);
+      border-color: #3f3f46;
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background-color: #323236;
+    }
+
+    .btn-primary {
+      background-color: var(--accent);
+      color: white;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background-color: var(--accent-hover);
+    }
+
+    .btn-danger-outline {
+      background: transparent;
+      color: var(--danger);
+      border-color: rgba(239, 68, 68, 0.35);
+      margin-left: auto;
+    }
+
+    .btn-danger-outline:hover {
+      background: rgba(239, 68, 68, 0.1);
+    }
+
+    /* Custom Inline Confirmation Modal (No native confirm()) */
+    .confirm-bar {
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    /* Form Groups (Write Tag & Setup) */
+    .form-group {
+      margin-bottom: 18px;
+    }
+
+    .form-label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .helper-text {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-top: 6px;
+      line-height: 1.45;
+    }
+
+    /* NFC Status Box */
+    .nfc-box {
+      border: 1px dashed var(--border-focus);
+      background-color: var(--input-bg);
+      border-radius: 10px;
+      padding: 28px 20px;
+      text-align: center;
+      margin-bottom: 16px;
+    }
+
+    .nfc-pulse {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      background: rgba(59, 130, 246, 0.15);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 14px;
+      font-size: 1.5rem;
+      animation: pulse 1.8s infinite;
+    }
+
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.45); }
+      70% { box-shadow: 0 0 0 14px rgba(59, 130, 246, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
+    }
+
+    /* Status / Toast Banner */
+    .status-banner {
+      padding: 11px 14px;
+      border-radius: 7px;
+      font-size: 0.88rem;
+      margin-bottom: 16px;
+      display: none;
+    }
+
+    .status-banner.info {
+      display: block;
+      background: rgba(59, 130, 246, 0.12);
+      border: 1px solid rgba(59, 130, 246, 0.3);
+      color: #93c5fd;
+    }
+
+    .status-banner.success {
+      display: block;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: #6ee7b7;
+    }
+
+    .status-banner.error {
+      display: block;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      color: #fca5a5;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .code-block {
+      background: #09090b;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.78rem;
+      color: #d4d4d8;
+      overflow-x: auto;
+      white-space: pre;
+      max-height: 220px;
+      margin-top: 8px;
+    }
+
+    @media (max-width: 520px) {
+      header { padding: 12px 14px; }
+      .card { padding: 20px 16px; }
+      .btn-danger-outline { margin-left: 0; width: 100%; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Navigation Header -->
+  <header>
+    <div class="brand" onclick="navigate('all')">Tracker</div>
+    <nav class="nav-actions">
+      <button class="nav-btn active" id="nav-all" onclick="navigate('all')">All boxes</button>
+      <button class="nav-btn" id="nav-scan" onclick="navigate('scan')">Scan</button>
+      <button class="nav-btn" id="nav-write" onclick="navigate('write')">Write tag</button>
+      <button class="nav-btn" id="nav-settings" onclick="navigate('settings')" title="Database Settings">⚙️</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- VIEW 1: ALL BOXES + SEARCH -->
+    <section class="card" id="view-all">
+      <h1>All boxes</h1>
+
+      <div id="banner-all" class="status-banner"></div>
+
+      <div class="search-wrapper">
+        <span class="search-icon">🔍</span>
+        <input
+          type="text"
+          id="search-input"
+          class="search-input"
+          placeholder="Search boxes or items inside (e.g. 18650, USB, Batteries)..."
+          oninput="handleSearch(this.value)"
+        />
+        <button class="clear-search" id="clear-search" onclick="clearSearch()">✕</button>
+      </div>
+
+      <ul class="box-list" id="box-list"></ul>
+    </section>
+
+    <!-- VIEW 2: BOX DETAIL / EDIT ITEMS -->
+    <section class="card hidden" id="view-box">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:18px;">
+        <h1 id="box-detail-title" style="margin-bottom:0;">Box Name</h1>
+        <button class="nav-btn" onclick="prepareRewriteTag()" title="Write this box URL to an NFC tag">📲 Write to NFC</button>
+      </div>
+
+      <div id="banner-box" class="status-banner"></div>
+
+      <div class="items-header">
+        <div>ITEM</div>
+        <div style="text-align:center;">QTY</div>
+        <div></div>
+      </div>
+
+      <div id="box-items-container"></div>
+
+      <div class="editor-actions">
+        <button class="btn btn-secondary" onclick="addItemRow('box-items-container')">+ Add item</button>
+        <button class="btn btn-primary" id="btn-save-box" onclick="saveCurrentBox()">Save</button>
+        <button class="btn btn-danger-outline" onclick="promptDeleteBox()">Delete box</button>
+      </div>
+
+      <!-- Custom inline delete confirmation (replaces native confirm()) -->
+      <div id="delete-confirm-bar" class="confirm-bar hidden">
+        <span style="font-size:0.88rem; color:#fca5a5;">Delete this box from your inventory?</span>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-secondary" style="padding:6px 12px; font-size:0.82rem;" onclick="cancelDeleteBox()">Cancel</button>
+          <button class="btn" style="background:var(--danger); color:white; padding:6px 12px; font-size:0.82rem;" onclick="confirmDeleteCurrentBox()">Yes, Delete</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: SCAN NFC TAG -->
+    <section class="card hidden" id="view-scan">
+      <h1>Scan NFC Tag</h1>
+      <div id="banner-scan" class="status-banner"></div>
+
+      <div class="nfc-box">
+        <div class="nfc-pulse">📡</div>
+        <p id="scan-status-text" style="font-weight:500; margin-bottom:6px;">Ready to scan an NFC sticker</p>
+        <p class="helper-text">Hold the back of your Android phone (Chrome) near the box's NFC tag. Reading a tag automatically opens that box's inventory.</p>
+      </div>
+
+      <button class="btn btn-primary" style="width:100%;" id="btn-start-scan" onclick="startNfcScan()">Start NFC Scan</button>
+    </section>
+
+    <!-- VIEW 4: WRITE NFC TAG + CREATE BOX -->
+    <section class="card hidden" id="view-write">
+      <h1>Write NFC Tag</h1>
+      <div id="banner-write" class="status-banner"></div>
+
+      <div class="form-group">
+        <label class="form-label" for="write-box-name">Box / Tag Name</label>
+        <input type="text" id="write-box-name" class="field-input" placeholder="e.g. Bat. Holders, hardware." />
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Items inside this box</label>
+        <div class="items-header">
+          <div>ITEM</div>
+          <div style="text-align:center;">QTY</div>
+          <div></div>
+        </div>
+        <div id="write-items-container"></div>
+        <button class="btn btn-secondary" style="margin-top:6px;" onclick="addItemRow('write-items-container')">+ Add item</button>
+      </div>
+
+      <div class="editor-actions">
+        <button class="btn btn-primary" id="btn-write-nfc" onclick="writeBoxAndNfc(true)">Save & Write to NFC Tag</button>
+        <button class="btn btn-secondary" id="btn-save-only" onclick="writeBoxAndNfc(false)">Save to Sheet Only</button>
+      </div>
+      <p class="helper-text" style="margin-top:12px;">
+        Writing stores the direct link (<code>?box=BoxName</code>) onto the NFC tag so tapping your phone opens this box immediately, and saves the items to your Google Sheet.
+      </p>
+    </section>
+
+    <!-- VIEW 5: GOOGLE SHEETS DATABASE SETTINGS -->
+    <section class="card hidden" id="view-settings">
+      <h1>Google Sheets Database</h1>
+      <div id="banner-settings" class="status-banner"></div>
+
+      <div class="form-group">
+        <label class="form-label" for="apps-script-url">Google Apps Script Web App URL</label>
+        <input
+          type="url"
+          id="apps-script-url"
+          class="field-input"
+          placeholder="https://script.google.com/macros/s/...../exec"
+        />
+        <p class="helper-text">
+          Leave blank to test in <strong>Demo / Local Mode</strong> (pre-loaded with sample boxes). Your deployed Google Apps Script URL is pre-configured to sync live with Google Sheets.
+        </p>
+      </div>
+
+      <div class="editor-actions" style="margin-bottom:24px;">
+        <button class="btn btn-primary" onclick="saveSettings()">Save & Sync</button>
+        <button class="btn btn-secondary" onclick="loadBoxes(true)">Refresh Data</button>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Apps Script Backend Code (Paste into Extensions → Apps Script in your Sheet)</label>
+        <button class="btn btn-secondary" style="font-size:0.8rem; padding:6px 10px;" onclick="copyScriptCode()">Copy Apps Script Code</button>
+        <div class="code-block" id="apps-script-snippet"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================
+    // 1. APPS SCRIPT TEMPLATE (Displayed in Settings for setup)
+    // =========================================================
+    const APPS_SCRIPT_CODE = `const SHEET_NAME = 'Boxes';
+
+function getSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEET_NAME);
+    sheet.appendRow(['BoxName', 'ItemsJSON', 'UpdatedAt']);
+  }
+  return sheet;
+}
+
+function doGet(e) {
+  const sheet = getSheet();
+  const rows = sheet.getDataRange().getValues();
+  const boxes = [];
+  for (let i = 1; i < rows.length; i++) {
+    if (!rows[i][0]) continue;
+    let items = [];
+    try { items = JSON.parse(rows[i][1] || '[]'); } catch (_) {}
+    boxes.push({ name: String(rows[i][0]), items });
+  }
+  return ContentService
+    .createTextOutput(JSON.stringify({ ok: true, boxes }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  const payload = JSON.parse(e.postData.contents);
+  const sheet = getSheet();
+  const rows = sheet.getDataRange().getValues();
+  const targetName = String(payload.name || '').trim();
+  let rowIndex = -1;
+
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]).trim() === targetName) {
+      rowIndex = i + 1;
+      break;
+    }
+  }
+
+  if (payload.action === 'delete') {
+    if (rowIndex > 0) sheet.deleteRow(rowIndex);
+  } else {
+    const jsonStr = JSON.stringify(payload.items || []);
+    const now = new Date().toISOString();
+    if (rowIndex > 0) {
+      sheet.getRange(rowIndex, 1, 1, 3).setValues([[targetName, jsonStr, now]]);
+    } else {
+      sheet.appendRow([targetName, jsonStr, now]);
+    }
+  }
+
+  return ContentService
+    .createTextOutput(JSON.stringify({ ok: true }))
+    .setMimeType(ContentService.MimeType.JSON);
+}`;
+
+    document.getElementById('apps-script-snippet').textContent = APPS_SCRIPT_CODE;
+
+    // =========================================================
+    // 2. STATE & DEMO DATA
+    // =========================================================
+    const STORAGE_KEY_URL = 'tracker_sheets_webapp_url';
+    const STORAGE_KEY_LOCAL_DB = 'tracker_local_boxes_db';
+    const DEFAULT_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyOjpkjPGXgt9sLXuVdy2NXx91FB2ZbKoJgurv-XHiXvaX2zo7FG5pqhJSjF1jYQKbZyA/exec';
+
+    const DEFAULT_DEMO_BOXES = [
+      {
+        name: 'Bat. Holders, hardware.',
+        items: [
+          { name: '18650 modular holder', qty: 4 },
+          { name: '21700 smt double', qty: 1 },
+          { name: '18650 grabby holder', qty: 1 },
+          { name: '21700 grabby holder', qty: 2 },
+          { name: '"Bus" bars', qty: 2 },
+          { name: 'Magnetic USB 4 pin cbl', qty: 1 },
+          { name: 'USBC throughhole mount', qty: 20 },
+          { name: 'Barrel jack head male', qty: 3 },
+          { name: 'Inline glass fuse adapter', qty: 4 },
+          { name: 'Barrel jack pairs', qty: 3.5 },
+          { name: 'Non latching pushbutton', qty: 3 },
+          { name: 'Rocker switch', qty: 3 },
+          { name: 'Big latching pushbutton', qty: 1 },
+          { name: 'Non latching tall pushbutton', qty: 2 },
+          { name: 'Small breadboard', qty: 2 }
+        ]
+      },
+      {
+        name: 'Batteries',
+        items: [
+          { name: '18650 Li-Ion Cell 3000mAh', qty: 8 },
+          { name: 'CR2032 Coin Cell', qty: 12 },
+          { name: '9V Rechargeable', qty: 2 }
+        ]
+      },
+      {
+        name: 'Dji mic mini',
+        items: [
+          { name: 'Transmitter TX', qty: 2 },
+          { name: 'Receiver RX', qty: 1 },
+          { name: 'Charging Case', qty: 1 },
+          { name: 'Windscreen', qty: 2 }
+        ]
+      },
+      {
+        name: 'Soldering peripherals',
+        items: [
+          { name: 'Solder wick 2.0mm', qty: 2 },
+          { name: 'No-clean flux syringe', qty: 1 },
+          { name: 'Brass tip cleaner', qty: 1 }
+        ]
+      },
+      {
+        name: 'WLED',
+        items: [
+          { name: 'ESP32 DevKit V1', qty: 4 },
+          { name: 'WS2812B LED Strip 5m', qty: 2 },
+          { name: 'Logic Level Shifter', qty: 5 }
+        ]
+      }
+    ];
+
+    let boxes = [];
+    let currentBoxName = null;
+    let searchQuery = '';
+
+    // =========================================================
+    // 3. INITIALIZATION & URL ROUTING (?box=...)
+    // =========================================================
+    window.addEventListener('DOMContentLoaded', async () => {
+      let savedUrl = localStorage.getItem(STORAGE_KEY_URL);
+      if (savedUrl === null) {
+        savedUrl = DEFAULT_APPS_SCRIPT_URL;
+        localStorage.setItem(STORAGE_KEY_URL, savedUrl);
+      }
+      document.getElementById('apps-script-url').value = savedUrl;
+
+      await loadBoxes(false);
+
+      // Check URL parameter ?box=... (opened via NFC tag tap or shared link)
+      handleUrlParams();
+    });
+
+    window.addEventListener('popstate', () => {
+      handleUrlParams();
+    });
+
+    function handleUrlParams() {
+      const params = new URLSearchParams(window.location.search);
+      const boxParam = params.get('box');
+      if (boxParam) {
+        openBoxDetail(boxParam, false);
+      } else {
+        navigate('all', false);
+      }
+    }
+
+    function setUrlBoxParam(boxName) {
+      try {
+        const url = new URL(window.location.href);
+        if (boxName) {
+          url.searchParams.set('box', boxName);
+        } else {
+          url.searchParams.delete('box');
+        }
+        window.history.pushState({}, '', url);
+      } catch (e) {
+        // Ignore history pushState restrictions inside sandboxed iframe previews
+      }
+    }
+
+    // =========================================================
+    // 4. NAVIGATION
+    // =========================================================
+    function navigate(view, updateHistory = true) {
+      ['all', 'box', 'scan', 'write', 'settings'].forEach(v => {
+        document.getElementById(`view-${v}`).classList.add('hidden');
+        const navBtn = document.getElementById(`nav-${v}`);
+        if (navBtn) navBtn.classList.remove('active');
+      });
+
+      document.getElementById(`view-${view}`).classList.remove('hidden');
+      const activeNav = document.getElementById(`nav-${view}`);
+      if (activeNav) activeNav.classList.add('active');
+
+      if (view === 'all') {
+        currentBoxName = null;
+        if (updateHistory) setUrlBoxParam(null);
+        renderBoxList();
+      } else if (view === 'write') {
+        if (document.getElementById('write-items-container').children.length === 0) {
+          addItemRow('write-items-container');
+        }
+      }
+    }
+
+    function showBanner(view, type, msg) {
+      const el = document.getElementById(`banner-${view}`);
+      if (!el) return;
+      if (!msg) {
+        el.className = 'status-banner';
+        el.textContent = '';
+        return;
+      }
+      el.className = `status-banner ${type}`;
+      el.textContent = msg;
+    }
+
+    // =========================================================
+    // 5. GOOGLE SHEETS / LOCAL FALLBACK DATA LAYER
+    // =========================================================
+    function getApiUrl() {
+      const stored = localStorage.getItem(STORAGE_KEY_URL);
+      if (stored === null) return DEFAULT_APPS_SCRIPT_URL;
+      return stored.trim();
+    }
+
+    async function loadBoxes(showFeedback = false) {
+      const apiUrl = getApiUrl();
+      if (!apiUrl) {
+        const localRaw = localStorage.getItem(STORAGE_KEY_LOCAL_DB);
+        if (localRaw) {
+          boxes = JSON.parse(localRaw);
+        } else {
+          boxes = JSON.parse(JSON.stringify(DEFAULT_DEMO_BOXES));
+          localStorage.setItem(STORAGE_KEY_LOCAL_DB, JSON.stringify(boxes));
+        }
+        renderBoxList();
+        if (showFeedback) showBanner('settings', 'info', 'Running in Local Demo Mode (no Apps Script URL configured).');
+        return;
+      }
+
+      try {
+        if (showFeedback) showBanner('all', 'info', 'Syncing with Google Sheets...');
+        const res = await fetch(apiUrl);
+        const data = await res.json();
+        if (data.ok && Array.isArray(data.boxes)) {
+          boxes = data.boxes;
+          localStorage.setItem(STORAGE_KEY_LOCAL_DB, JSON.stringify(boxes));
+          renderBoxList();
+          if (showFeedback) {
+            showBanner('all', 'success', 'Synced with Google Sheets.');
+            showBanner('settings', 'success', `Connected! Loaded ${boxes.length} boxes.`);
+          }
+        } else {
+          throw new Error('Unexpected response format');
+        }
+      } catch (err) {
+        console.error(err);
+        const cached = localStorage.getItem(STORAGE_KEY_LOCAL_DB);
+        if (cached) {
+          boxes = JSON.parse(cached);
+        } else {
+          boxes = JSON.parse(JSON.stringify(DEFAULT_DEMO_BOXES));
+        }
+        renderBoxList();
+        showBanner('all', 'info', 'Showing local/cached inventory (check Google Sheet permissions if offline).');
+        showBanner('settings', 'error', 'Failed to connect to Apps Script URL. Check deployment permissions (Anyone).');
+      }
+    }
+
+    async function persistBox(boxName, items, action = 'upsert') {
+      const cleanName = boxName.trim();
+      const idx = boxes.findIndex(b => b.name.toLowerCase() === cleanName.toLowerCase());
+
+      if (action === 'delete') {
+        if (idx > -1) boxes.splice(idx, 1);
+      } else {
+        if (idx > -1) {
+          boxes[idx] = { name: cleanName, items };
+        } else {
+          boxes.push({ name: cleanName, items });
+        }
+      }
+
+      // Save locally immediately
+      localStorage.setItem(STORAGE_KEY_LOCAL_DB, JSON.stringify(boxes));
+
+      const apiUrl = getApiUrl();
+      if (!apiUrl) return { ok: true, local: true };
+
+      // Send to Google Apps Script (text/plain avoids CORS preflight issues)
+      const res = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, name: cleanName, items })
+      });
+      return await res.json();
+    }
+
+    // =========================================================
+    // 6. ALL BOXES LIST & SEARCH FUNCTION
+    // =========================================================
+    function handleSearch(val) {
+      searchQuery = val.trim().toLowerCase();
+      document.getElementById('clear-search').style.display = searchQuery ? 'block' : 'none';
+      renderBoxList();
+    }
+
+    function clearSearch() {
+      const input = document.getElementById('search-input');
+      input.value = '';
+      handleSearch('');
+      input.focus();
+    }
+
+    function renderBoxList() {
+      const listEl = document.getElementById('box-list');
+      listEl.innerHTML = '';
+
+      const sorted = [...boxes].sort((a, b) => a.name.localeCompare(b.name));
+      let matchCount = 0;
+
+      sorted.forEach(box => {
+        const nameMatches = box.name.toLowerCase().includes(searchQuery);
+        const matchingItems = searchQuery
+          ? box.items.filter(it => it.name.toLowerCase().includes(searchQuery))
+          : [];
+
+        if (searchQuery && !nameMatches && matchingItems.length === 0) {
+          return;
+        }
+
+        matchCount++;
+        const li = document.createElement('li');
+        li.className = 'box-row';
+        li.onclick = () => openBoxDetail(box.name, true);
+
+        const countLabel = box.items.length === 1 ? '1 item' : `${box.items.length} items`;
+
+        let matchedHtml = '';
+        if (matchingItems.length > 0) {
+          const preview = matchingItems
+            .map(it => `${escapeHtml(it.name)} (×${it.qty})`)
+            .join(', ');
+          matchedHtml = `<div class="matched-items">Contains: ${preview}</div>`;
+        }
+
+        li.innerHTML = `
+          <div class="box-row-header">
+            <span class="box-title">${escapeHtml(box.name)}</span>
+            <span class="box-count">(${countLabel})</span>
+          </div>
+          ${matchedHtml}
+        `;
+        listEl.appendChild(li);
+      });
+
+      if (matchCount === 0) {
+        listEl.innerHTML = `<li style="padding:20px 8px; color:var(--text-muted); text-align:center;">
+          ${searchQuery ? `No boxes or items matching "${escapeHtml(searchQuery)}".` : 'No boxes yet. Click "Write tag" to add your first box.'}
+        </li>`;
+      }
+    }
+
+    // =========================================================
+    // 7. BOX DETAIL & ITEM EDITOR
+    // =========================================================
+    function openBoxDetail(boxName, updateHistory = true) {
+      const decodedName = decodeURIComponent(boxName).trim();
+      let box = boxes.find(b => b.name.toLowerCase() === decodedName.toLowerCase());
+
+      // If scanned/opened via URL for a new tag name not yet in DB, initialize empty
+      if (!box) {
+        box = { name: decodedName, items: [] };
+      }
+
+      currentBoxName = box.name;
+      document.getElementById('box-detail-title').textContent = box.name;
+      document.getElementById('delete-confirm-bar').classList.add('hidden');
+      showBanner('box', '', '');
+
+      const container = document.getElementById('box-items-container');
+      container.innerHTML = '';
+
+      if (box.items.length === 0) {
+        addItemRow('box-items-container');
+      } else {
+        box.items.forEach(item => addItemRow('box-items-container', item.name, item.qty));
+      }
+
+      if (updateHistory) setUrlBoxParam(box.name);
+      navigate('box', false);
+    }
+
+    function addItemRow(containerId, name = '', qty = 1) {
+      const container = document.getElementById(containerId);
+      const row = document.createElement('div');
+      row.className = 'item-row';
+      row.innerHTML = `
+        <input type="text" class="field-input item-name-input" placeholder="Item description" value="${escapeAttr(name)}" />
+        <input type="number" step="any" class="field-input qty-input item-qty-input" value="${escapeAttr(qty)}" />
+        <button type="button" class="btn-remove" onclick="this.parentElement.remove()" title="Remove item">✕</button>
+      `;
+      container.appendChild(row);
+    }
+
+    function collectItemsFromContainer(containerId) {
+      const rows = document.querySelectorAll(`#${containerId} .item-row`);
+      const items = [];
+      rows.forEach(row => {
+        const name = row.querySelector('.item-name-input').value.trim();
+        const rawQty = row.querySelector('.item-qty-input').value;
+        const qty = rawQty === '' ? 1 : Number(rawQty);
+        if (name) {
+          items.push({ name, qty: isNaN(qty) ? 1 : qty });
+        }
+      });
+      return items;
+    }
+
+    async function saveCurrentBox() {
+      if (!currentBoxName) return;
+      const btn = document.getElementById('btn-save-box');
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+
+      try {
+        const items = collectItemsFromContainer('box-items-container');
+        await persistBox(currentBoxName, items, 'upsert');
+        showBanner('box', 'success', 'Saved changes!');
+      } catch (err) {
+        console.error(err);
+        showBanner('box', 'error', 'Error saving to Google Sheets.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Save';
+      }
+    }
+
+    function promptDeleteBox() {
+      if (!currentBoxName) return;
+      document.getElementById('delete-confirm-bar').classList.remove('hidden');
+    }
+
+    function cancelDeleteBox() {
+      document.getElementById('delete-confirm-bar').classList.add('hidden');
+    }
+
+    async function confirmDeleteCurrentBox() {
+      if (!currentBoxName) return;
+      const deletedName = currentBoxName;
+      try {
+        await persistBox(deletedName, [], 'delete');
+        navigate('all');
+        showBanner('all', 'info', `Deleted "${deletedName}".`);
+      } catch (err) {
+        showBanner('box', 'error', 'Error deleting box.');
+      }
+    }
+
+    function prepareRewriteTag() {
+      if (!currentBoxName) return;
+      const box = boxes.find(b => b.name === currentBoxName) || { name: currentBoxName, items: [] };
+      document.getElementById('write-box-name').value = box.name;
+      const container = document.getElementById('write-items-container');
+      container.innerHTML = '';
+      if (box.items.length === 0) {
+        addItemRow('write-items-container');
+      } else {
+        box.items.forEach(it => addItemRow('write-items-container', it.name, it.qty));
+      }
+      navigate('write');
+    }
+
+    // =========================================================
+    // 8. WEB NFC: READ & WRITE
+    // =========================================================
+    function buildBoxUrl(boxName) {
+      const url = new URL(window.location.href);
+      url.search = '';
+      url.hash = '';
+      url.searchParams.set('box', boxName.trim());
+      return url.toString();
+    }
+
+    async function startNfcScan() {
+      if (!('NDEFReader' in window)) {
+        showBanner(
+          'scan',
+          'error',
+          'Web NFC is not supported on this browser/device. Use Chrome on Android over HTTPS (e.g., GitHub Pages).'
+        );
+        return;
+      }
+
+      try {
+        const ndef = new NDEFReader();
+        await ndef.scan();
+        document.getElementById('scan-status-text').textContent = 'Scanning... Tap your phone to an NFC tag now.';
+        showBanner('scan', 'info', 'NFC reader active. Hold tag near back of phone.');
+
+        ndef.onreadingerror = () => {
+          showBanner('scan', 'error', 'Could not read tag. Hold it steady and try again.');
+        };
+
+        ndef.onreading = ({ message, serialNumber }) => {
+          let extractedBoxName = null;
+
+          for (const record of message.records) {
+            const decoder = new TextDecoder(record.encoding || 'utf-8');
+            if (record.recordType === 'url') {
+              const rawUrl = decoder.decode(record.data);
+              try {
+                const parsed = new URL(rawUrl);
+                extractedBoxName = parsed.searchParams.get('box') || rawUrl;
+              } catch {
+                extractedBoxName = rawUrl;
+              }
+              break;
+            } else if (record.recordType === 'text') {
+              extractedBoxName = decoder.decode(record.data);
+              break;
+            }
+          }
+
+          // Fallback to tag hardware serial number if tag is blank
+          if (!extractedBoxName && serialNumber) {
+            extractedBoxName = serialNumber;
+          }
+
+          if (extractedBoxName) {
+            openBoxDetail(extractedBoxName, true);
+          } else {
+            showBanner('scan', 'error', 'Tag was empty and had no serial number.');
+          }
+        };
+      } catch (err) {
+        console.error(err);
+        showBanner('scan', 'error', `NFC Scan failed: ${err.message}`);
+      }
+    }
+
+    async function writeBoxAndNfc(alsoWriteTag) {
+      const boxName = document.getElementById('write-box-name').value.trim();
+      if (!boxName) {
+        showBanner('write', 'error', 'Please enter a Box / Tag Name first.');
+        return;
+      }
+
+      const items = collectItemsFromContainer('write-items-container');
+      const btnWrite = document.getElementById('btn-write-nfc');
+      const btnSave = document.getElementById('btn-save-only');
+      btnWrite.disabled = true;
+      btnSave.disabled = true;
+
+      try {
+        // 1. Save to Google Sheet / Local DB
+        showBanner('write', 'info', 'Saving box to database...');
+        await persistBox(boxName, items, 'upsert');
+
+        // 2. Write URL + Text records to NFC tag if requested
+        if (alsoWriteTag) {
+          if (!('NDEFReader' in window)) {
+            showBanner(
+              'write',
+              'error',
+              'Saved to database, but Web NFC is unavailable here. Open this page in Chrome on Android over HTTPS to write the physical tag.'
+            );
+            return;
+          }
+
+          showBanner('write', 'info', 'Hold your phone against the blank NFC tag to write...');
+          const ndef = new NDEFReader();
+          const targetUrl = buildBoxUrl(boxName);
+
+          await ndef.write({
+            records: [
+              { recordType: 'url', data: targetUrl },
+              { recordType: 'text', data: boxName }
+            ]
+          });
+        }
+
+        // Clear form & open the newly created box
+        document.getElementById('write-box-name').value = '';
+        document.getElementById('write-items-container').innerHTML = '';
+        openBoxDetail(boxName, true);
+        showBanner(
+          'box',
+          'success',
+          alsoWriteTag ? 'Box saved & written to NFC tag!' : 'Box saved to database!'
+        );
+      } catch (err) {
+        console.error(err);
+        showBanner('write', 'error', `Error: ${err.message}`);
+      } finally {
+        btnWrite.disabled = false;
+        btnSave.disabled = false;
+      }
+    }
+
+    // =========================================================
+    // 9. SETTINGS HELPERS (Uses execCommand fallback for iframes)
+    // =========================================================
+    function saveSettings() {
+      const url = document.getElementById('apps-script-url').value.trim();
+      localStorage.setItem(STORAGE_KEY_URL, url);
+      loadBoxes(true);
+    }
+
+    function copyScriptCode() {
+      const textarea = document.createElement('textarea');
+      textarea.value = APPS_SCRIPT_CODE;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showBanner('settings', 'success', 'Apps Script code copied to clipboard!');
+      } catch (err) {
+        showBanner('settings', 'error', 'Could not copy automatically. Please select and copy the code manually.');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function escapeAttr(str) {
+      return String(str).replace(/"/g, '&quot;');
+    }
+  </script>
+</body>
+</html>
