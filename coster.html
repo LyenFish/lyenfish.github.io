@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Universal Costing Tool (Recipes & Projects)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --surface: #0f172a;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --border: #334155;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --secondary: #6366f1;
+      --secondary-hover: #4f46e5;
+      --success: #22c55e;
+      --success-hover: #16a34a;
+      --danger: #f87171;
+    }
+
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); }
+
+    .top-bar {
+      max-width: 1100px;
+      margin: 0 auto 20px auto;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .top-title h1 { margin: 0; font-size: 1.5rem; }
+    .top-title span { color: var(--muted); font-size: 0.9rem; }
+
+    #calculatorsContainer {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .container {
+      max-width: 1100px;
+      width: 100%;
+      margin: 0 auto;
+      background: var(--card);
+      padding: 24px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    }
+
+    .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
+    .header h2 { margin: 0; font-size: 1.2rem; }
+    .project-name { padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 1rem; width: 280px; background: var(--surface); color: var(--text); }
+
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+    button { padding: 9px 14px; border: none; border-radius: 6px; font-weight: 600; font-size: 0.9rem; cursor: pointer; transition: 0.15s; }
+    .btn-primary { background: var(--primary); color: #ffffff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-secondary { background: var(--secondary); color: #ffffff; }
+    .btn-secondary:hover { background: var(--secondary-hover); }
+    .btn-success { background: var(--success); color: #052e16; }
+    .btn-success:hover { background: var(--success-hover); color: #ffffff; }
+    .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
+    .btn-outline:hover { background: #334155; }
+    .btn-danger { background: transparent; color: var(--danger); padding: 6px 10px; font-size: 1rem; }
+    .btn-danger:hover { background: rgba(248, 113, 113, 0.15); }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 780px; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); background: var(--surface); }
+    td input, td select { width: 100%; padding: 7px 8px; border: 1px solid var(--border); border-radius: 5px; font-size: 0.9rem; background: var(--surface); color: var(--text); }
+    td input[type="number"] { text-align: right; }
+    .num-col { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .muted-val { color: var(--muted); font-size: 0.9rem; }
+
+    .footer { display: flex; justify-content: space-between; align-items: center; margin-top: 20px; padding-top: 16px; border-top: 2px solid var(--border); flex-wrap: wrap; gap: 12px; }
+    .total-box { font-size: 1.35rem; font-weight: 700; }
+    .toast { display: none; color: var(--success); font-weight: 600; font-size: 0.9rem; }
+    .hint { font-size: 0.82rem; color: var(--muted); margin-top: 12px; }
+  </style>
+</head>
+<body>
+
+<div class="top-bar">
+  <div class="top-title">
+    <h1>Universal Costing Tool</h1>
+    <span>For recipes (g / ml / pcs) &amp; engineering projects</span>
+  </div>
+  <button class="btn-secondary" onclick="createCalculator('New Costing', [])">+ Add Calculator</button>
+</div>
+
+<div id="calculatorsContainer"></div>
+
+<script>
+  const container = document.getElementById("calculatorsContainer");
+  let calcCounter = 0;
+
+  function createCalculator(title = "New Costing", initialRows = null) {
+    calcCounter += 1;
+    const calcId = `calc-${calcCounter}`;
+
+    const card = document.createElement("div");
+    card.className = "container";
+    card.id = calcId;
+
+    card.innerHTML = `
+      <div class="header">
+        <div>
+          <h2>Costing Sheet #${calcCounter}</h2>
+          <span class="muted-val">Recipes or parts BOM</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <input type="text" class="project-name" placeholder="Dish or Project Name..." value="${escAttr(title)}" />
+          ${calcCounter > 1 ? `<button class="btn-outline" onclick="removeCalculator('${calcId}')">Remove Sheet</button>` : ""}
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn-primary" onclick="addRow('${calcId}')">+ Add Item</button>
+        <button class="btn-success" onclick="copyForSheets('${calcId}')">Copy Full Table (with Formulas)</button>
+        <button class="btn-outline" onclick="copyDataOnly('${calcId}')">Copy Data Only (for Sheets)</button>
+        <button class="btn-outline" onclick="clearRows('${calcId}')">Clear Rows</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 24%;">Item / Ingredient</th>
+              <th style="width: 13%; text-align: right;">Pack Cost ($)</th>
+              <th style="width: 13%; text-align: right;">Pack Size</th>
+              <th style="width: 11%;">Unit</th>
+              <th style="width: 12%; text-align: right;">Used Qty</th>
+              <th style="width: 12%; text-align: right;">Cost / Unit</th>
+              <th style="width: 11%; text-align: right;">Line Cost</th>
+              <th style="width: 4%;"></th>
+            </tr>
+          </thead>
+          <tbody class="rows-body"></tbody>
+        </table>
+      </div>
+
+      <div class="footer">
+        <div>
+          <span class="toast"></span>
+        </div>
+        <div class="total-box">
+          Total Cost: $<span class="grand-total">0.00</span>
+        </div>
+      </div>
+      <div class="hint">
+        <strong>Copy Full Table</strong> pastes title (<code>A1:E1</code>), total (<code>G1</code>), headers (row 2), and items (row 3+) with inner grid lines.
+        <strong>Copy Data Only</strong> copies only the item rows and their row formulas so you can paste directly into an existing sheet.
+      </div>
+    `;
+
+    container.appendChild(card);
+
+    const rowsToLoad = initialRows === null ? [""] : initialRows;
+    if (rowsToLoad.length === 0) {
+      addRow(calcId);
+    } else {
+      rowsToLoad.forEach(r => addRow(calcId, r.item || "", r.packCost || "", r.packSize || "", r.unit || "g", r.usedQty || ""));
+    }
+  }
+
+  function removeCalculator(calcId) {
+    const el = document.getElementById(calcId);
+    if (el) el.remove();
+  }
+
+  function addRow(calcId, item = "", packCost = "", packSize = "", unit = "g", usedQty = "") {
+    const card = document.getElementById(calcId);
+    if (!card) return;
+    const tbody = card.querySelector(".rows-body");
+
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><input type="text" class="item-name" placeholder="e.g. Flour or 10kΩ Resistor" value="${escAttr(item)}" /></td>
+      <td><input type="number" step="any" min="0" class="pack-cost" placeholder="0.00" value="${escAttr(packCost)}" /></td>
+      <td><input type="number" step="any" min="0" class="pack-size" placeholder="1000" value="${escAttr(packSize)}" /></td>
+      <td>
+        <select class="unit">
+          <option value="g" ${unit === "g" ? "selected" : ""}>g</option>
+          <option value="ml" ${unit === "ml" ? "selected" : ""}>ml</option>
+          <option value="pcs" ${unit === "pcs" ? "selected" : ""}>pcs</option>
+        </select>
+      </td>
+      <td><input type="number" step="any" min="0" class="used-qty" placeholder="0" value="${escAttr(usedQty)}" /></td>
+      <td class="num-col muted-val unit-cost">$0.0000</td>
+      <td class="num-col line-cost"><strong>$0.00</strong></td>
+      <td><button class="btn-danger" title="Remove row">×</button></td>
+    `;
+
+    tr.querySelectorAll("input").forEach(inp => inp.addEventListener("input", () => recalc(calcId)));
+    tr.querySelector(".btn-danger").addEventListener("click", () => {
+      tr.remove();
+      recalc(calcId);
+    });
+
+    tbody.appendChild(tr);
+    recalc(calcId);
+  }
+
+  function recalc(calcId) {
+    const card = document.getElementById(calcId);
+    if (!card) return;
+
+    let total = 0;
+    const rows = card.querySelectorAll(".rows-body tr");
+    rows.forEach(tr => {
+      const cost = parseFloat(tr.querySelector(".pack-cost").value) || 0;
+      const size = parseFloat(tr.querySelector(".pack-size").value) || 0;
+      const used = parseFloat(tr.querySelector(".used-qty").value) || 0;
+
+      const unitCost = size > 0 ? cost / size : 0;
+      const lineCost = unitCost * used;
+      total += lineCost;
+
+      tr.querySelector(".unit-cost").textContent = `$${unitCost.toFixed(4)}`;
+      tr.querySelector(".line-cost").innerHTML = `<strong>$${lineCost.toFixed(2)}</strong>`;
+    });
+
+    card.querySelector(".grand-total").textContent = total.toFixed(2);
+  }
+
+  function clearRows(calcId) {
+    const card = document.getElementById(calcId);
+    if (!card) return;
+    card.querySelector(".rows-body").innerHTML = "";
+    addRow(calcId);
+  }
+
+  function escHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function escAttr(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
+  function showCardToast(calcId, message) {
+    const card = document.getElementById(calcId);
+    if (!card) return;
+    const toastEl = card.querySelector(".toast");
+    toastEl.textContent = message;
+    toastEl.style.display = "inline";
+    clearTimeout(toastEl._timer);
+    toastEl._timer = setTimeout(() => {
+      toastEl.style.display = "none";
+    }, 4000);
+  }
+
+  async function writeClipboard(html, tsv) {
+    try {
+      if (navigator.clipboard && window.ClipboardItem) {
+        const htmlBlob = new Blob([html], { type: "text/html" });
+        const textBlob = new Blob([tsv], { type: "text/plain" });
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            "text/html": htmlBlob,
+            "text/plain": textBlob
+          })
+        ]);
+        return;
+      }
+    } catch (err) {
+      console.warn("HTML clipboard failed, falling back to plain text:", err);
+    }
+
+    const ta = document.createElement("textarea");
+    ta.value = tsv;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+  }
+
+  async function copyForSheets(calcId) {
+    const card = document.getElementById(calcId);
+    if (!card) return;
+
+    const project = card.querySelector(".project-name").value.trim() || "Costing";
+    const rows = Array.from(card.querySelectorAll(".rows-body tr"));
+
+    const line = "1px solid #0f172a";
+    const pad = "padding: 4px 6px;";
+
+    const gridCellStyle = (rowIdx, totalDataRows, colIdx, extra = "") => {
+      const isFirstDataRow = rowIdx === 0;
+      const isLastDataRow = rowIdx === totalDataRows - 1;
+      const isFirstCol = colIdx === 0;
+      const isLastCol = colIdx === 6;
+
+      const styles = [pad];
+      if (!isFirstDataRow) styles.push(`border-top: ${line};`);
+      if (!isLastDataRow) styles.push(`border-bottom: ${line};`);
+      if (!isFirstCol) styles.push(`border-left: ${line};`);
+      if (!isLastCol) styles.push(`border-right: ${line};`);
+      if (extra) styles.push(extra);
+
+      return styles.join(" ");
+    };
+
+    let tsvRows = [
+      [project, "", "", "", "", "TOTAL:", "=SUM(G3:G1000)"].join("\t"),
+      ["Item / Ingredient", "Pack Cost ($)", "Pack Size", "Unit", "Used Qty", "Cost per Unit", "Line Cost"].join("\t")
+    ];
+
+    const totalDataRows = rows.length + 1;
+
+    let html = `
+      <table style="border-collapse: collapse; font-family: Arial, sans-serif;">
+        <tr>
+          <td colspan="5" style="${pad} font-weight: bold; text-align: center;">${escHtml(project)}</td>
+          <td style="${pad} font-weight: bold; text-align: left;">TOTAL:</td>
+          <td style="${pad} font-weight: bold; text-align: right;">=SUM(G3:G1000)</td>
+        </tr>
+        <tr>
+          <td style="${gridCellStyle(0, totalDataRows, 0, "font-weight: bold;")}">Item / Ingredient</td>
+          <td style="${gridCellStyle(0, totalDataRows, 1, "font-weight: bold;")}">Pack Cost ($)</td>
+          <td style="${gridCellStyle(0, totalDataRows, 2, "font-weight: bold;")}">Pack Size</td>
+          <td style="${gridCellStyle(0, totalDataRows, 3, "font-weight: bold;")}">Unit</td>
+          <td style="${gridCellStyle(0, totalDataRows, 4, "font-weight: bold;")}">Used Qty</td>
+          <td style="${gridCellStyle(0, totalDataRows, 5, "font-weight: bold;")}">Cost per Unit</td>
+          <td style="${gridCellStyle(0, totalDataRows, 6, "font-weight: bold;")}">Line Cost</td>
+        </tr>
+    `;
+
+    rows.forEach((tr, idx) => {
+      const r = idx + 3;
+      const gridRowIdx = idx + 1;
+      const name = tr.querySelector(".item-name").value.replace(/\t|\n/g, " ");
+      const cost = tr.querySelector(".pack-cost").value || 0;
+      const size = tr.querySelector(".pack-size").value || 0;
+      const unit = tr.querySelector(".unit").value;
+      const used = tr.querySelector(".used-qty").value || 0;
+
+      const costPerUnitFormula = `=IF(C${r}>0, B${r}/C${r}, 0)`;
+      const lineCostFormula = `=E${r}*F${r}`;
+
+      tsvRows.push([name, cost, size, unit, used, costPerUnitFormula, lineCostFormula].join("\t"));
+
+      html += `
+        <tr>
+          <td style="${gridCellStyle(gridRowIdx, totalDataRows, 0)}">${escHtml(name)}</td>
+          <td style="${gridCellStyle(gridRowIdx, totalDataRows, 1, "text-align: right;")}">${escHtml(cost)}</td>
+          <td style="${gridCellStyle(gridRowIdx, totalDataRows, 2, "text-align: right;")}">${escHtml(size)}</td>
+          <td style="${gridCellStyle(gridRowIdx, totalDataRows, 3)}">${escHtml(unit)}</td>
+          <td style="${gridCellStyle(gridRowIdx, totalDataRows, 4, "text-align: right;")}">${escHtml(used)}</td>
+          <td style="${gridCellStyle(gridRowIdx, totalDataRows, 5, "text-align: right;")}">${costPerUnitFormula}</td>
+          <td style="${gridCellStyle(gridRowIdx, totalDataRows, 6, "text-align: right;")}">${lineCostFormula}</td>
+        </tr>
+      `;
+    });
+
+    html += `</table>`;
+    await writeClipboard(html, tsvRows.join("\n"));
+    showCardToast(calcId, "✓ Full table copied! Paste into A1 of Google Sheets.");
+  }
+
+  async function copyDataOnly(calcId) {
+    const card = document.getElementById(calcId);
+    if (!card) return;
+
+    const rows = Array.from(card.querySelectorAll(".rows-body tr"));
+    const line = "1px solid #0f172a";
+    const pad = "padding: 4px 6px;";
+
+    // Row references use relative/current-row style when pasted into any row r in Sheets:
+    // Using INDIRECT or standard row index: since pasting can land on any row in Sheets,
+    // we use ROW() so it works no matter which row you paste into!
+    const tsvRows = [];
+    let html = `<table style="border-collapse: collapse; font-family: Arial, sans-serif;">`;
+
+    rows.forEach((tr, idx) => {
+      const name = tr.querySelector(".item-name").value.replace(/\t|\n/g, " ");
+      const cost = tr.querySelector(".pack-cost").value || 0;
+      const size = tr.querySelector(".pack-size").value || 0;
+      const unit = tr.querySelector(".unit").value;
+      const used = tr.querySelector(".used-qty").value || 0;
+
+      // ROW() adapts automatically to whichever row you paste into in Google Sheets
+      const costPerUnitFormula = `=IF(INDIRECT("C"&ROW())>0, INDIRECT("B"&ROW())/INDIRECT("C"&ROW()), 0)`;
+      const lineCostFormula = `=INDIRECT("E"&ROW())*INDIRECT("F"&ROW())`;
+
+      tsvRows.push([name, cost, size, unit, used, costPerUnitFormula, lineCostFormula].join("\t"));
+
+      const isLast = idx === rows.length - 1;
+      const cellStyle = (colIdx, extra = "") => {
+        const s = [pad];
+        if (idx > 0) s.push(`border-top: ${line};`);
+        if (!isLast) s.push(`border-bottom: ${line};`);
+        if (colIdx > 0) s.push(`border-left: ${line};`);
+        if (colIdx < 6) s.push(`border-right: ${line};`);
+        if (extra) s.push(extra);
+        return s.join(" ");
+      };
+
+      html += `
+        <tr>
+          <td style="${cellStyle(0)}">${escHtml(name)}</td>
+          <td style="${cellStyle(1, "text-align: right;")}">${escHtml(cost)}</td>
+          <td style="${cellStyle(2, "text-align: right;")}">${escHtml(size)}</td>
+          <td style="${cellStyle(3)}">${escHtml(unit)}</td>
+          <td style="${cellStyle(4, "text-align: right;")}">${escHtml(used)}</td>
+          <td style="${cellStyle(5, "text-align: right;")}">${costPerUnitFormula}</td>
+          <td style="${cellStyle(6, "text-align: right;")}">${lineCostFormula}</td>
+        </tr>
+      `;
+    });
+
+    html += `</table>`;
+    await writeClipboard(html, tsvRows.join("\n"));
+    showCardToast(calcId, "✓ Data rows copied (no title, headers, or total)!");
+  }
+
+  // Initial starter calculator
+  createCalculator("Sample Costing", [
+    { item: "All-Purpose Flour", packCost: 2.50, packSize: 1000, unit: "g", usedQty: 250 },
+    { item: "10kΩ Resistors", packCost: 10.00, packSize: 300, unit: "pcs", usedQty: 3 }
+  ]);
+</script>
+
+</body>
+</html>
