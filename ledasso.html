@@ -1,0 +1,1794 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WLED Individual Pixel Recipe Builder</title>
+  <!-- Load Tailwind CSS for responsive dark-slate styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Minimalist dark-slate scrollbars */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    /* Custom range sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 9999px;
+      background: #334155;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #f8fafc;
+      border: 2px solid #0f172a;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+      cursor: pointer;
+      transition: transform 0.1s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.12); }
+    input[type="range"].slider-r { background: linear-gradient(to right, #1e293b, #ef4444); }
+    input[type="range"].slider-g { background: linear-gradient(to right, #1e293b, #22c55e); }
+    input[type="range"].slider-b { background: linear-gradient(to right, #1e293b, #3b82f6); }
+    input[type="range"].slider-w { background: linear-gradient(to right, #1e293b, #fef3c7); }
+    input[type="range"].slider-temp { background: linear-gradient(to right, #ff7b1a 0%, #ffd29d 45%, #fff5e8 65%, #b9d7ff 100%); }
+
+    /* LED cell styling and hover feedback */
+    .led-cell {
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      border: 1px solid #334155;
+      transition: transform 0.06s ease, border-color 0.1s ease, box-shadow 0.1s ease;
+    }
+    .led-cell:hover {
+      transform: scale(1.07);
+      z-index: 10;
+      border-color: #94a3b8;
+    }
+    .led-cell.is-on {
+      border-color: rgba(255, 255, 255, 0.4);
+    }
+
+    #ledCanvas {
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #ledCanvas.is-picking .led-cell {
+      cursor: crosshair;
+      box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.4);
+    }
+    #ledCanvas.is-picking .led-cell:hover {
+      border-color: #fbbf24;
+    }
+
+    .frame-thumb.is-active {
+      border-color: #22d3ee;
+      box-shadow: 0 0 0 1px #22d3ee, 0 0 14px rgba(34, 211, 238, 0.25);
+    }
+
+    .frame-thumb.is-selected:not(.is-active) {
+      border-color: #a78bfa;
+      background-color: #1e1b4b;
+      box-shadow: 0 0 0 1px rgba(167, 139, 250, 0.65);
+    }
+
+    .frame-thumb.is-active.is-selected {
+      border-color: #22d3ee;
+      box-shadow: 0 0 0 1px #22d3ee, 0 0 0 3px rgba(167, 139, 250, 0.45), 0 0 14px rgba(34, 211, 238, 0.25);
+    }
+
+    .frame-thumb.is-dragging {
+      opacity: 0.45;
+      border-style: dashed;
+    }
+
+    .frame-thumb.drag-over-left {
+      border-left: 3px solid #22d3ee;
+    }
+
+    .frame-thumb.drag-over-right {
+      border-right: 3px solid #22d3ee;
+    }
+  </style>
+</head>
+<body class="bg-[#0f172a] text-slate-100 font-sans min-h-screen flex flex-col">
+
+  <!-- Top Header -->
+  <header class="border-b border-[#334155] bg-[#0f172a]/95 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-lg bg-[#1e293b] border border-[#334155] flex items-center justify-center shadow-inner">
+          <svg class="w-4 h-4 text-amber-300" viewBox="0 0 24 24" fill="none">
+            <circle cx="6" cy="12" r="2.6" fill="#f87171"/>
+            <circle cx="12" cy="12" r="2.6" fill="#34d399"/>
+            <circle cx="18" cy="12" r="2.6" fill="#fde68a"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-semibold tracking-tight text-slate-100 leading-tight">
+            WLED Individual Pixel Recipe Builder
+          </h1>
+          <p class="text-xs text-slate-400">
+            Generate <code class="font-mono text-cyan-300">/json/state</code> payloads with individual pixel <code class="font-mono text-amber-300">"i"</code> arrays &amp; live animation streaming
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 text-xs">
+        <div class="flex items-center gap-1.5">
+          <label for="wledIpInput" class="text-xs font-medium text-slate-300 whitespace-nowrap">WLED IP:</label>
+          <input id="wledIpInput" type="text" placeholder="e.g. 192.168.1.50"
+            class="w-36 sm:w-44 px-2.5 py-1.5 rounded-lg bg-[#1e293b] border border-[#334155] text-xs font-mono text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400">
+        </div>
+        <button id="sendWledBtn" type="button"
+          class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 border border-[#334155] font-semibold text-white transition whitespace-nowrap">
+          Send Frame
+        </button>
+        <button id="streamToggleBtn" type="button"
+          class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-semibold text-white transition whitespace-nowrap flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-white/85"></span>
+          <span id="streamToggleText">Stream to WLED</span>
+        </button>
+        <div class="px-3 py-1.5 rounded-lg bg-[#1e293b] border border-[#334155] flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]"></span>
+          <span class="text-slate-400">Active Pixels:</span>
+          <span id="activeCountBadge" class="font-mono font-semibold text-slate-100">0 / 30</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+    <!-- LEFT SIDEBAR -->
+    <aside class="lg:col-span-4 xl:col-span-3 space-y-4">
+
+      <!-- 1. Layout & Hardware Config Panel -->
+      <section class="bg-[#1e293b] border border-[#334155] rounded-xl p-4 shadow-lg space-y-4">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">1. Layout &amp; Hardware</h2>
+
+        <!-- Strip vs Matrix Toggle -->
+        <div class="grid grid-cols-2 gap-1 p-1 bg-[#0f172a] rounded-lg border border-[#334155]">
+          <button id="modeStripBtn" type="button" class="py-1.5 text-xs font-medium rounded-md transition bg-cyan-600 text-white shadow-sm">
+            Strip (1D)
+          </button>
+          <button id="modeMatrixBtn" type="button" class="py-1.5 text-xs font-medium rounded-md transition text-slate-400 hover:text-slate-200">
+            Matrix (2D)
+          </button>
+        </div>
+
+        <!-- Strip Config -->
+        <div id="stripConfig" class="space-y-2">
+          <label for="stripCount" class="block text-xs font-medium text-slate-300">Total LEDs</label>
+          <input id="stripCount" type="number" min="1" max="512" value="30"
+            class="w-full px-3 py-1.5 rounded-lg bg-[#0f172a] border border-[#334155] text-sm font-mono text-slate-100 focus:outline-none focus:border-cyan-400">
+        </div>
+
+        <!-- Matrix Config -->
+        <div id="matrixConfig" class="hidden space-y-3">
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label for="matrixWidth" class="block text-xs font-medium text-slate-300 mb-1">Width (cols)</label>
+              <input id="matrixWidth" type="number" min="1" max="32" value="16"
+                class="w-full px-2.5 py-1.5 rounded-lg bg-[#0f172a] border border-[#334155] text-sm font-mono text-slate-100 focus:outline-none focus:border-cyan-400">
+            </div>
+            <div>
+              <label for="matrixHeight" class="block text-xs font-medium text-slate-300 mb-1">Height (rows)</label>
+              <input id="matrixHeight" type="number" min="1" max="32" value="16"
+                class="w-full px-2.5 py-1.5 rounded-lg bg-[#0f172a] border border-[#334155] text-sm font-mono text-slate-100 focus:outline-none focus:border-cyan-400">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label for="matrixWiring" class="block text-xs font-medium text-slate-300 mb-1">Wiring</label>
+              <select id="matrixWiring"
+                class="w-full px-2 py-1.5 rounded-lg bg-[#0f172a] border border-[#334155] text-xs text-slate-100 focus:outline-none focus:border-cyan-400">
+                <option value="progressive" selected>Progressive</option>
+                <option value="serpentine">Serpentine</option>
+              </select>
+            </div>
+            <div>
+              <label for="matrixOrigin" class="block text-xs font-medium text-slate-300 mb-1">First LED Corner</label>
+              <select id="matrixOrigin"
+                class="w-full px-2 py-1.5 rounded-lg bg-[#0f172a] border border-[#334155] text-xs text-slate-100 focus:outline-none focus:border-cyan-400">
+                <option value="tl" selected>Top Left</option>
+                <option value="tr">Top Right</option>
+                <option value="bl">Bottom Left</option>
+                <option value="br">Bottom Right</option>
+              </select>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-400">
+            Total LEDs: <span id="matrixTotalLabel" class="font-mono text-cyan-300">256</span> (index <span class="font-mono">0</span>–<span id="matrixMaxIdxLabel" class="font-mono">255</span>)
+          </p>
+        </div>
+
+        <!-- Color Mode Toggle: RGB vs RGBW -->
+        <div class="space-y-1.5">
+          <span class="block text-xs font-medium text-slate-300">Color Mode</span>
+          <div class="grid grid-cols-2 gap-1 p-1 bg-[#0f172a] rounded-lg border border-[#334155]">
+            <button id="chanRgbBtn" type="button" class="py-1.5 text-xs font-medium rounded-md transition text-slate-400 hover:text-slate-200">
+              RGB
+            </button>
+            <button id="chanRgbwBtn" type="button" class="py-1.5 text-xs font-medium rounded-md transition bg-amber-500 text-slate-950 shadow-sm font-semibold">
+              RGBW (SK6812)
+            </button>
+          </div>
+        </div>
+
+        <!-- Show Indices Checkbox -->
+        <div class="pt-1 border-t border-[#334155]">
+          <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+            <input id="showIndicesToggle" type="checkbox" checked
+              class="w-4 h-4 rounded bg-[#0f172a] border-[#334155] text-cyan-500 focus:ring-0">
+            <span class="text-xs font-medium text-slate-200">Show Indices</span>
+          </label>
+        </div>
+
+        <!-- Segment ID & Brightness -->
+        <div class="grid grid-cols-3 gap-2 pt-2 border-t border-[#334155]">
+          <div>
+            <label for="segmentId" class="block text-[11px] font-medium text-slate-400 mb-1">Seg ID</label>
+            <input id="segmentId" type="number" min="0" max="31" value="0"
+              class="w-full px-2 py-1 rounded-lg bg-[#0f172a] border border-[#334155] text-xs font-mono text-slate-100 focus:outline-none focus:border-cyan-400">
+          </div>
+          <div>
+            <label for="masterBri" class="block text-[11px] font-medium text-slate-400 mb-1">Master <span class="font-mono">bri</span></label>
+            <input id="masterBri" type="number" min="0" max="255" value="255"
+              class="w-full px-2 py-1 rounded-lg bg-[#0f172a] border border-[#334155] text-xs font-mono text-slate-100 focus:outline-none focus:border-cyan-400">
+          </div>
+          <div>
+            <label for="segBri" class="block text-[11px] font-medium text-slate-400 mb-1">Seg <span class="font-mono">bri</span></label>
+            <input id="segBri" type="number" min="0" max="255" value="255"
+              class="w-full px-2 py-1 rounded-lg bg-[#0f172a] border border-[#334155] text-xs font-mono text-slate-100 focus:outline-none focus:border-cyan-400">
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Brush & Color Controls -->
+      <section class="bg-[#1e293b] border border-[#334155] rounded-xl p-4 shadow-lg space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">2. Brush &amp; Color</h2>
+          <div class="flex items-center gap-2">
+            <button id="colorPickBtn" type="button" title="Sample a pixel's exact RGB(W) values (or Alt+click anytime)"
+              class="px-2 py-1 rounded-md bg-[#0f172a] hover:bg-slate-800 border border-[#334155] text-[11px] font-medium text-slate-200 flex items-center gap-1 transition">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m2 22 1-1h3l9-9"></path>
+                <path d="M3 21v-3l9-9"></path>
+                <path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"></path>
+              </svg>
+              <span id="colorPickLabel">Color Pick</span>
+            </button>
+            <div id="brushPreviewSwatch" class="w-7 h-7 rounded-md border border-slate-500 shadow-inner"></div>
+          </div>
+        </div>
+
+        <!-- Temperature Kelvin Slider -->
+        <div class="p-2.5 rounded-lg bg-[#0f172a]/80 border border-[#334155] space-y-1.5">
+          <div class="flex justify-between items-center text-[11px]">
+            <span class="font-medium text-amber-200">Temperature (K)</span>
+            <span id="valTemp" class="font-mono text-slate-200">3000K</span>
+          </div>
+          <input id="sliderTemp" type="range" min="2000" max="6500" step="50" value="3000" class="w-full slider-temp">
+          <div class="flex justify-between text-[10px] text-slate-500">
+            <span>2000K Warm</span>
+            <span>4000K Neutral</span>
+            <span>6500K Cool</span>
+          </div>
+        </div>
+
+        <!-- R, G, B, W Sliders -->
+        <div class="space-y-3">
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="font-medium text-red-400">Red (R)</span>
+              <span id="valR" class="font-mono text-slate-300">0</span>
+            </div>
+            <input id="sliderR" type="range" min="0" max="255" value="0" class="w-full slider-r">
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="font-medium text-emerald-400">Green (G)</span>
+              <span id="valG" class="font-mono text-slate-300">0</span>
+            </div>
+            <input id="sliderG" type="range" min="0" max="255" value="0" class="w-full slider-g">
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="font-medium text-sky-400">Blue (B)</span>
+              <span id="valB" class="font-mono text-slate-300">0</span>
+            </div>
+            <input id="sliderB" type="range" min="0" max="255" value="0" class="w-full slider-b">
+          </div>
+          <div id="wSliderGroup">
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="font-medium text-amber-200">White (W)</span>
+              <span id="valW" class="font-mono text-slate-300">20</span>
+            </div>
+            <input id="sliderW" type="range" min="0" max="255" value="20" class="w-full slider-w">
+          </div>
+
+          <!-- Brush Scale (Dimmer) -->
+          <div class="pt-2 border-t border-[#334155]">
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="font-medium text-slate-300">Brush Scale (Dimmer)</span>
+              <span id="valScale" class="font-mono text-cyan-300">100%</span>
+            </div>
+            <input id="sliderScale" type="range" min="0" max="100" value="100" class="w-full">
+            <div class="flex justify-between items-center mt-1 text-[10px] text-slate-500 font-mono">
+              <span>Scaled Output:</span>
+              <span id="scaledOutputLabel" class="text-slate-200">[0, 0, 0, 20]</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Presets -->
+        <div class="space-y-1.5">
+          <span class="block text-[11px] font-medium text-slate-400">Quick Presets</span>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" data-preset="w-dim"
+              class="preset-btn px-2 py-1.5 rounded-lg bg-[#0f172a] hover:bg-slate-800 border border-[#334155] text-[11px] text-slate-200 flex items-center gap-2 transition">
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-100/70 border border-slate-500"></span>
+              Pure W Dim (20)
+            </button>
+            <button type="button" data-preset="warm-amber"
+              class="preset-btn px-2 py-1.5 rounded-lg bg-[#0f172a] hover:bg-slate-800 border border-[#334155] text-[11px] text-slate-200 flex items-center gap-2 transition">
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-500 border border-slate-500"></span>
+              Warm Amber
+            </button>
+            <button type="button" data-preset="deep-red"
+              class="preset-btn px-2 py-1.5 rounded-lg bg-[#0f172a] hover:bg-slate-800 border border-[#334155] text-[11px] text-slate-200 flex items-center gap-2 transition">
+              <span class="w-2.5 h-2.5 rounded-full bg-red-600 border border-slate-500"></span>
+              Deep Red
+            </button>
+            <button type="button" data-preset="full-white"
+              class="preset-btn px-2 py-1.5 rounded-lg bg-[#0f172a] hover:bg-slate-800 border border-[#334155] text-[11px] text-slate-200 flex items-center gap-2 transition">
+              <span class="w-2.5 h-2.5 rounded-full bg-white border border-slate-400"></span>
+              Full White
+            </button>
+            <button type="button" data-preset="eraser"
+              class="preset-btn col-span-2 px-2 py-1.5 rounded-lg bg-[#0f172a] hover:bg-slate-800 border border-[#334155] text-[11px] text-slate-300 flex items-center justify-center gap-2 transition">
+              <span class="w-2.5 h-2.5 rounded-full bg-slate-950 border border-slate-500"></span>
+              Off / Eraser
+            </button>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- RIGHT WORKSPACE -->
+    <div class="lg:col-span-8 xl:col-span-9 space-y-5 flex flex-col">
+
+      <!-- 3. Interactive LED Grid Canvas -->
+      <section class="bg-[#1e293b] border border-[#334155] rounded-xl shadow-lg overflow-hidden">
+        <div class="px-4 py-3 border-b border-[#334155] flex flex-wrap items-center justify-between gap-3 bg-slate-800/40">
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="font-semibold uppercase tracking-wider text-slate-400">3. Interactive LED Grid</span>
+            <span class="text-slate-600 hidden sm:inline">&bull;</span>
+            <span id="canvasModeHint" class="text-[11px] text-slate-400">Click/drag to paint &middot; Right-click to erase &middot; Alt+click to pick</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="fillAllBtn" type="button"
+              class="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 border border-[#334155] text-xs font-medium text-slate-100 transition">
+              Fill All
+            </button>
+            <button id="clearFrameCanvasBtn" type="button"
+              class="px-2.5 py-1 rounded-lg bg-[#0f172a] hover:bg-red-950/60 border border-[#334155] hover:border-red-800 text-xs font-medium text-slate-300 hover:text-red-300 transition">
+              Clear Frame
+            </button>
+            <button id="resetViewBtn" type="button"
+              class="px-2.5 py-1 rounded-lg bg-[#0f172a] hover:bg-slate-800 border border-[#334155] text-xs font-medium text-cyan-300 transition">
+              Reset View
+            </button>
+          </div>
+        </div>
+
+        <!-- Visible LED Grid Container -->
+        <div id="ledCanvasScroll" class="p-4 sm:p-6 bg-[#0b1120] overflow-auto min-h-[260px] flex items-center justify-center">
+          <div id="ledCanvas" class="w-full"></div>
+        </div>
+
+        <!-- Hover Status Bar -->
+        <div class="px-4 py-2 border-t border-[#334155] bg-[#0f172a]/90 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+          <div id="hoverInfo" class="text-slate-400">
+            Hover over any pixel to inspect its index, coordinates, and RGB(W) values.
+          </div>
+          <div id="wiringHint" class="text-[11px] text-slate-500">
+            Strip mode &middot; 30 LEDs
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Frames / Animation Timeline -->
+      <section class="bg-[#1e293b] border border-[#334155] rounded-xl shadow-lg overflow-hidden">
+        <div class="px-4 py-3 border-b border-[#334155] flex flex-wrap items-center justify-between gap-3 bg-slate-800/40">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">4. Frames &amp; Animation Timeline</h2>
+            <span id="frameCountBadge" class="px-2 py-0.5 rounded bg-[#0f172a] border border-[#334155] text-[11px] font-mono text-slate-300">
+              Frame 1 / 1
+            </span>
+            <span id="streamBadge" class="hidden px-2 py-0.5 rounded bg-emerald-950/90 border border-emerald-500/70 text-[11px] font-semibold text-emerald-300 flex items-center gap-1.5">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              LIVE
+            </span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="playPauseBtn" type="button"
+              class="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-semibold text-white flex items-center gap-1.5 transition">
+              <span id="playPauseIcon">▶</span>
+              <span id="playPauseText">Play</span>
+            </button>
+
+            <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0f172a] border border-[#334155] text-xs text-slate-300 cursor-pointer select-none">
+              <input id="loopToggle" type="checkbox" checked class="rounded bg-slate-800 border-slate-600 text-cyan-500 focus:ring-0">
+              Loop
+            </label>
+          </div>
+        </div>
+
+        <!-- Speed & Frame Edit Buttons -->
+        <div class="px-4 py-2.5 border-b border-[#334155] bg-[#0f172a]/70 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3 flex-1 min-w-[220px] max-w-[380px]">
+            <span class="text-xs font-medium text-slate-300 whitespace-nowrap">Speed:</span>
+            <input id="fpsSlider" type="range" min="1" max="15" step="1" value="4" class="flex-1">
+            <span id="fpsLabel" class="text-xs font-mono text-cyan-300 whitespace-nowrap min-w-[110px] text-right">4 FPS (250ms)</span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="addFrameBtn" type="button"
+              class="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 border border-[#334155] text-xs font-medium text-slate-100 transition">
+              + Add Frame
+            </button>
+            <button id="duplicateFrameBtn" type="button"
+              class="px-2.5 py-1 rounded-lg bg-[#0f172a] hover:bg-slate-800 border border-[#334155] text-xs font-medium text-slate-200 transition">
+              Duplicate
+            </button>
+            <button id="clearFrameBtn" type="button"
+              class="px-2.5 py-1 rounded-lg bg-[#0f172a] hover:bg-slate-800 border border-[#334155] text-xs font-medium text-slate-300 transition">
+              Clear Frame
+            </button>
+            <button id="deleteFrameBtn" type="button"
+              class="px-2.5 py-1 rounded-lg bg-[#0f172a] hover:bg-red-950/60 border border-[#334155] hover:border-red-800 text-xs font-medium text-slate-300 hover:text-red-300 transition">
+              Delete
+            </button>
+            <span class="text-slate-700 mx-0.5 hidden sm:inline">|</span>
+            <button id="exportAnimBtn" type="button"
+              class="px-2.5 py-1 rounded-lg bg-[#0f172a] hover:bg-slate-800 border border-[#334155] text-xs font-medium text-amber-200 transition">
+              Export Animation JSON
+            </button>
+            <button id="importAnimBtn" type="button"
+              class="px-2.5 py-1 rounded-lg bg-[#0f172a] hover:bg-slate-800 border border-[#334155] text-xs font-medium text-cyan-300 transition">
+              Import Animation JSON
+            </button>
+            <input id="importAnimFile" type="file" accept="application/json,.json" class="hidden">
+          </div>
+        </div>
+
+        <!-- Horizontal Frames Strip -->
+        <div class="p-3 bg-[#0b1120] overflow-x-auto">
+          <div id="framesStrip" class="flex items-stretch gap-2.5 min-h-[82px]"></div>
+        </div>
+
+        <div id="streamStatus" class="hidden px-4 py-2 text-xs font-medium border-t border-[#334155]"></div>
+      </section>
+
+      <!-- 5. WLED JSON Recipe Output & Network Streaming -->
+      <section class="bg-[#1e293b] border border-[#334155] rounded-xl shadow-lg overflow-hidden">
+        <div class="px-4 py-3 border-b border-[#334155] flex flex-wrap items-center justify-between gap-3 bg-slate-800/40">
+          <div>
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">5. WLED JSON Recipe &amp; Network Streaming</h2>
+            <p class="text-[11px] text-slate-400 mt-0.5">
+              Live <code class="font-mono text-cyan-300">POST /json/state</code> payload for the active frame.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <!-- Format Toggle -->
+            <div class="inline-flex p-0.5 bg-[#0f172a] rounded-md border border-[#334155] text-[11px]">
+              <button id="fmtArrayBtn" type="button" class="px-2.5 py-1 rounded font-mono transition bg-cyan-600 text-white">
+                [R,G,B]
+              </button>
+              <button id="fmtHexBtn" type="button" class="px-2.5 py-1 rounded font-mono transition text-slate-400 hover:text-slate-200">
+                "Hex"
+              </button>
+            </div>
+            <!-- Turn off others toggle -->
+            <label class="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer select-none">
+              <input id="turnOffOthers" type="checkbox" checked
+                class="w-4 h-4 rounded bg-[#0f172a] border-[#334155] text-cyan-500 focus:ring-0">
+              <span>Turn off all other LEDs first</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Live JSON Textarea -->
+        <div class="p-3 bg-[#0a0f1d]">
+          <textarea id="jsonOutput" readonly rows="10"
+            class="w-full bg-[#0a0f1d] text-cyan-200 font-mono text-xs sm:text-[13px] leading-relaxed focus:outline-none resize-y"></textarea>
+        </div>
+
+        <!-- Network Controls Row -->
+        <div class="px-4 py-3 border-t border-[#334155] bg-[#0f172a]/70 flex items-center justify-end gap-3">
+          <button id="copyJsonBtn" type="button"
+            class="px-3.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-semibold text-white shadow-sm flex items-center justify-center gap-1.5 transition whitespace-nowrap">
+            <span id="copyJsonText">Copy JSON</span>
+          </button>
+        </div>
+
+        <div id="sendStatus" class="hidden px-4 py-2 text-xs font-medium border-t border-[#334155]"></div>
+      </section>
+
+    </div>
+  </main>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      // =======================================================================
+      // Application State
+      // =======================================================================
+      const state = {
+        mode: 'strip',              // 'strip' | 'matrix'
+        stripCount: 30,
+        matrixWidth: 16,
+        matrixHeight: 16,
+        matrixWiring: 'progressive',// 'progressive' | 'serpentine'
+        matrixOrigin: 'tl',         // 'tl' | 'tr' | 'bl' | 'br'
+        colorMode: 'rgbw',          // 'rgb' | 'rgbw'
+        segmentId: 0,
+        masterBri: 255,
+        segBri: 255,
+        turnOffOthers: true,
+        outputFormat: 'array',      // 'array' | 'hex'
+        showIndices: true,
+        brush: { r: 0, g: 0, b: 0, w: 20, scale: 100 },
+        tempK: 3000,
+        isPicking: false,
+        pixels: new Map(),
+        frames: [],
+        currentFrameIndex: 0,
+        selectedFrameIndices: new Set([0]),
+        selectionAnchorIndex: 0,
+        draggedFrameIndex: null,
+        fps: 4,
+        loop: true,
+        isPlaying: false,
+        isStreaming: false,
+        isStreamRequestInFlight: false,
+        playbackTimer: null,
+        isDrawing: false,
+        drawButton: 0,
+      };
+      state.frames.push(state.pixels);
+
+      // =======================================================================
+      // DOM References
+      // =======================================================================
+      const el = {
+        modeStripBtn: document.getElementById('modeStripBtn'),
+        modeMatrixBtn: document.getElementById('modeMatrixBtn'),
+        stripConfig: document.getElementById('stripConfig'),
+        matrixConfig: document.getElementById('matrixConfig'),
+        stripCount: document.getElementById('stripCount'),
+        matrixWidth: document.getElementById('matrixWidth'),
+        matrixHeight: document.getElementById('matrixHeight'),
+        matrixWiring: document.getElementById('matrixWiring'),
+        matrixOrigin: document.getElementById('matrixOrigin'),
+        matrixTotalLabel: document.getElementById('matrixTotalLabel'),
+        matrixMaxIdxLabel: document.getElementById('matrixMaxIdxLabel'),
+        chanRgbBtn: document.getElementById('chanRgbBtn'),
+        chanRgbwBtn: document.getElementById('chanRgbwBtn'),
+        showIndicesToggle: document.getElementById('showIndicesToggle'),
+        segmentId: document.getElementById('segmentId'),
+        masterBri: document.getElementById('masterBri'),
+        segBri: document.getElementById('segBri'),
+        colorPickBtn: document.getElementById('colorPickBtn'),
+        colorPickLabel: document.getElementById('colorPickLabel'),
+        brushPreviewSwatch: document.getElementById('brushPreviewSwatch'),
+        sliderTemp: document.getElementById('sliderTemp'),
+        valTemp: document.getElementById('valTemp'),
+        sliderR: document.getElementById('sliderR'),
+        sliderG: document.getElementById('sliderG'),
+        sliderB: document.getElementById('sliderB'),
+        sliderW: document.getElementById('sliderW'),
+        sliderScale: document.getElementById('sliderScale'),
+        wSliderGroup: document.getElementById('wSliderGroup'),
+        valR: document.getElementById('valR'),
+        valG: document.getElementById('valG'),
+        valB: document.getElementById('valB'),
+        valW: document.getElementById('valW'),
+        valScale: document.getElementById('valScale'),
+        scaledOutputLabel: document.getElementById('scaledOutputLabel'),
+        fillAllBtn: document.getElementById('fillAllBtn'),
+        clearFrameCanvasBtn: document.getElementById('clearFrameCanvasBtn'),
+        resetViewBtn: document.getElementById('resetViewBtn'),
+        ledCanvasScroll: document.getElementById('ledCanvasScroll'),
+        ledCanvas: document.getElementById('ledCanvas'),
+        canvasModeHint: document.getElementById('canvasModeHint'),
+        hoverInfo: document.getElementById('hoverInfo'),
+        wiringHint: document.getElementById('wiringHint'),
+        activeCountBadge: document.getElementById('activeCountBadge'),
+        frameCountBadge: document.getElementById('frameCountBadge'),
+        streamBadge: document.getElementById('streamBadge'),
+        playPauseBtn: document.getElementById('playPauseBtn'),
+        playPauseIcon: document.getElementById('playPauseIcon'),
+        playPauseText: document.getElementById('playPauseText'),
+        loopToggle: document.getElementById('loopToggle'),
+        fpsSlider: document.getElementById('fpsSlider'),
+        fpsLabel: document.getElementById('fpsLabel'),
+        addFrameBtn: document.getElementById('addFrameBtn'),
+        duplicateFrameBtn: document.getElementById('duplicateFrameBtn'),
+        clearFrameBtn: document.getElementById('clearFrameBtn'),
+        deleteFrameBtn: document.getElementById('deleteFrameBtn'),
+        exportAnimBtn: document.getElementById('exportAnimBtn'),
+        importAnimBtn: document.getElementById('importAnimBtn'),
+        importAnimFile: document.getElementById('importAnimFile'),
+        framesStrip: document.getElementById('framesStrip'),
+        streamStatus: document.getElementById('streamStatus'),
+        fmtArrayBtn: document.getElementById('fmtArrayBtn'),
+        fmtHexBtn: document.getElementById('fmtHexBtn'),
+        turnOffOthers: document.getElementById('turnOffOthers'),
+        jsonOutput: document.getElementById('jsonOutput'),
+        wledIpInput: document.getElementById('wledIpInput'),
+        sendWledBtn: document.getElementById('sendWledBtn'),
+        streamToggleBtn: document.getElementById('streamToggleBtn'),
+        streamToggleText: document.getElementById('streamToggleText'),
+        copyJsonBtn: document.getElementById('copyJsonBtn'),
+        copyJsonText: document.getElementById('copyJsonText'),
+        sendStatus: document.getElementById('sendStatus'),
+      };
+
+      // =======================================================================
+      // Core Helpers
+      // =======================================================================
+      function getTotalLeds() {
+        return state.mode === 'strip'
+          ? Math.max(1, state.stripCount)
+          : Math.max(1, state.matrixWidth * state.matrixHeight);
+      }
+
+      function clampByte(n) {
+        return Math.max(0, Math.min(255, Math.round(Number(n) || 0)));
+      }
+
+      function byteToHex(n) {
+        return clampByte(n).toString(16).toUpperCase().padStart(2, '0');
+      }
+
+      function isColorOff(c) {
+        if (!c) return true;
+        const wVal = state.colorMode === 'rgbw' ? (c.w || 0) : 0;
+        return c.r === 0 && c.g === 0 && c.b === 0 && wVal === 0;
+      }
+
+      function getScaledBrush() {
+        const f = state.brush.scale / 100;
+        return {
+          r: clampByte(state.brush.r * f),
+          g: clampByte(state.brush.g * f),
+          b: clampByte(state.brush.b * f),
+          w: state.colorMode === 'rgbw' ? clampByte(state.brush.w * f) : 0,
+        };
+      }
+
+      function formatColorValue(c) {
+        if (state.outputFormat === 'hex') {
+          const base = byteToHex(c.r) + byteToHex(c.g) + byteToHex(c.b);
+          return state.colorMode === 'rgbw' ? base + byteToHex(c.w || 0) : base;
+        }
+        return state.colorMode === 'rgbw'
+          ? [c.r, c.g, c.b, c.w || 0]
+          : [c.r, c.g, c.b];
+      }
+
+      function formatColorString(c) {
+        const val = formatColorValue(c);
+        return Array.isArray(val) ? `[${val.join(', ')}]` : `"${val}"`;
+      }
+
+      function kelvinToColor(kelvin) {
+        const temp = Math.max(1000, Math.min(40000, kelvin)) / 100;
+        let r, g, b;
+        if (temp <= 66) {
+          r = 255;
+          g = 99.4708025861 * Math.log(temp) - 161.1195681661;
+          b = temp <= 19 ? 0 : 138.5177312231 * Math.log(temp - 10) - 305.0447927307;
+        } else {
+          r = 329.698727446 * Math.pow(temp - 60, -0.1332047592);
+          g = 288.1221695283 * Math.pow(temp - 60, 0.0755148492);
+          b = 255;
+        }
+        r = clampByte(r);
+        g = clampByte(g);
+        b = clampByte(b);
+        if (state.colorMode === 'rgbw') {
+          const w = Math.min(r, g, b);
+          return { r: r - w, g: g - w, b: b - w, w };
+        }
+        return { r, g, b, w: 0 };
+      }
+
+      function getPreviewCss(c) {
+        if (!c || isColorOff(c)) {
+          return { bg: '#0f172a', glow: 'none', isOn: false };
+        }
+        const w = state.colorMode === 'rgbw' ? (c.w || 0) : 0;
+        const pr = Math.min(255, Math.round(c.r + w * 1.0));
+        const pg = Math.min(255, Math.round(c.g + w * 0.92));
+        const pb = Math.min(255, Math.round(c.b + w * 0.78));
+        const maxChan = Math.max(pr, pg, pb);
+        const boost = maxChan > 0 && maxChan < 110 ? 110 / maxChan : 1;
+        const dr = Math.min(255, Math.round(pr * boost));
+        const dg = Math.min(255, Math.round(pg * boost));
+        const db = Math.min(255, Math.round(pb * boost));
+        const alphaGlow = Math.min(0.85, Math.max(0.28, maxChan / 200));
+        return {
+          bg: `rgb(${dr}, ${dg}, ${db})`,
+          glow: `0 0 12px rgba(${dr}, ${dg}, ${db}, ${alphaGlow.toFixed(2)}), inset 0 0 6px rgba(255,255,255,0.22)`,
+          isOn: true,
+        };
+      }
+
+      function getMatrixIndex(row, col) {
+        const w = state.matrixWidth;
+        const h = state.matrixHeight;
+        const fromBottom = state.matrixOrigin === 'bl' || state.matrixOrigin === 'br';
+        const fromRight = state.matrixOrigin === 'tr' || state.matrixOrigin === 'br';
+        const y = fromBottom ? (h - 1 - row) : row;
+        let x = fromRight ? (w - 1 - col) : col;
+        if (state.matrixWiring === 'serpentine' && (y % 2 === 1)) {
+          x = w - 1 - x;
+        }
+        return y * w + x;
+      }
+
+      function pruneAllFramesToCurrentSize() {
+        const total = getTotalLeds();
+        state.frames.forEach(frameMap => {
+          for (const key of Array.from(frameMap.keys())) {
+            if (key < 0 || key >= total) frameMap.delete(key);
+          }
+        });
+      }
+
+      // =======================================================================
+      // WLED JSON Payload Builder
+      // =======================================================================
+      function buildPayload() {
+        const total = getTotalLeds();
+        const iArr = [];
+
+        if (state.turnOffOthers) {
+          const offColor = state.outputFormat === 'hex'
+            ? (state.colorMode === 'rgbw' ? '00000000' : '000000')
+            : (state.colorMode === 'rgbw' ? [0, 0, 0, 0] : [0, 0, 0]);
+          iArr.push(0, total, offColor);
+        }
+
+        const sortedIndices = Array.from(state.pixels.keys()).sort((a, b) => a - b);
+        for (const idx of sortedIndices) {
+          if (idx >= 0 && idx < total) {
+            const c = state.pixels.get(idx);
+            if (c && !isColorOff(c)) {
+              iArr.push(idx, formatColorValue(c));
+            }
+          }
+        }
+
+        return {
+          on: true,
+          bri: state.masterBri,
+          seg: [
+            {
+              id: state.segmentId,
+              on: true,
+              bri: state.segBri,
+              i: iArr,
+            }
+          ]
+        };
+      }
+
+      function updateJsonRecipe() {
+        const total = getTotalLeds();
+        let activeCount = 0;
+        state.pixels.forEach((c, idx) => {
+          if (idx >= 0 && idx < total && !isColorOff(c)) activeCount++;
+        });
+        el.activeCountBadge.textContent = `${activeCount} / ${total}`;
+        el.jsonOutput.value = JSON.stringify(buildPayload(), null, 2);
+      }
+
+      // =======================================================================
+      // Grid Cell Creation & Rendering
+      // =======================================================================
+      function applyCellStyle(cell, idx) {
+        const c = state.pixels.get(idx);
+        const preview = getPreviewCss(c);
+        cell.style.backgroundColor = preview.bg;
+        cell.style.boxShadow = preview.glow;
+        cell.classList.toggle('is-on', preview.isOn);
+
+        const label = cell.querySelector('.idx-label');
+        if (label) {
+          label.classList.toggle('hidden', !state.showIndices);
+          label.style.color = preview.isOn ? '#0f172a' : '#64748b';
+          label.style.textShadow = preview.isOn ? '0 0 2px rgba(255,255,255,0.65)' : 'none';
+        }
+      }
+
+      function updateHoverInfo(idx, x = null, y = null) {
+        const c = state.pixels.get(idx);
+        const coordText = (state.mode === 'matrix' && x !== null && y !== null)
+          ? ` <span class="text-slate-500">(${x},${y})</span>`
+          : '';
+
+        if (c && !isColorOff(c)) {
+          const vals = state.colorMode === 'rgbw'
+            ? `R:${c.r} G:${c.g} B:${c.b} W:${c.w || 0}`
+            : `R:${c.r} G:${c.g} B:${c.b}`;
+          el.hoverInfo.innerHTML = `<span class="text-slate-200 font-semibold">LED #${idx}</span>${coordText} <span class="text-slate-500 mx-1">&middot;</span> <span class="text-emerald-300">${vals}</span> <span class="text-slate-500 mx-1">&middot;</span> <span class="text-cyan-300">${formatColorString(c)}</span>`;
+        } else {
+          el.hoverInfo.innerHTML = `<span class="text-slate-200 font-semibold">LED #${idx}</span>${coordText} <span class="text-slate-500 mx-1">&middot;</span> <span class="text-slate-400">Off</span>`;
+        }
+      }
+
+      function paintPixel(idx, erase = false) {
+        if (idx < 0 || idx >= getTotalLeds()) return;
+        if (erase) {
+          state.pixels.delete(idx);
+        } else {
+          const scaled = getScaledBrush();
+          if (isColorOff(scaled)) state.pixels.delete(idx);
+          else state.pixels.set(idx, scaled);
+        }
+        const cell = el.ledCanvas.querySelector(`[data-index="${idx}"]`);
+        if (cell) applyCellStyle(cell, idx);
+        updateHoverInfo(
+          idx,
+          cell && cell.dataset.x !== undefined ? Number(cell.dataset.x) : null,
+          cell && cell.dataset.y !== undefined ? Number(cell.dataset.y) : null
+        );
+        updateJsonRecipe();
+        renderFramesStrip();
+      }
+
+      function setPickMode(active) {
+        state.isPicking = Boolean(active);
+        el.ledCanvas.classList.toggle('is-picking', state.isPicking);
+        if (state.isPicking) {
+          el.colorPickBtn.className = 'px-2 py-1 rounded-md bg-amber-500 hover:bg-amber-400 border border-amber-300 text-[11px] font-semibold text-slate-950 flex items-center gap-1 shadow-[0_0_10px_rgba(251,191,36,0.45)] transition';
+          el.colorPickLabel.textContent = 'Picking...';
+          el.canvasModeHint.textContent = 'Click any pixel to sample its exact RGB(W) values';
+          el.canvasModeHint.className = 'text-[11px] text-amber-300 font-medium';
+        } else {
+          el.colorPickBtn.className = 'px-2 py-1 rounded-md bg-[#0f172a] hover:bg-slate-800 border border-[#334155] text-[11px] font-medium text-slate-200 flex items-center gap-1 transition';
+          el.colorPickLabel.textContent = 'Color Pick';
+          el.canvasModeHint.innerHTML = 'Click/drag to paint &middot; Right-click to erase &middot; Alt+click to pick';
+          el.canvasModeHint.className = 'text-[11px] text-slate-400';
+        }
+      }
+
+      function pickPixelColor(idx) {
+        const sampled = state.pixels.get(idx);
+        if (sampled && !isColorOff(sampled)) {
+          state.brush = {
+            r: clampByte(sampled.r),
+            g: clampByte(sampled.g),
+            b: clampByte(sampled.b),
+            w: state.colorMode === 'rgbw' ? clampByte(sampled.w) : 0,
+            scale: 100,
+          };
+        } else {
+          state.brush = { r: 0, g: 0, b: 0, w: 0, scale: 100 };
+        }
+        updateBrushUI();
+        setPickMode(false);
+        el.hoverInfo.innerHTML = `<span class="text-amber-300 font-semibold">Picked LED #${idx}</span> <span class="text-slate-500 mx-1">&middot;</span> <span class="text-slate-200">${formatColorString(getScaledBrush())}</span>`;
+      }
+
+      function createLedCell(idx, sizeClasses, x = null, y = null) {
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.dataset.index = String(idx);
+        if (x !== null && y !== null) {
+          cell.dataset.x = String(x);
+          cell.dataset.y = String(y);
+        }
+        cell.className = `led-cell ${sizeClasses} flex items-center justify-center relative cursor-pointer focus:outline-none`;
+
+        const label = document.createElement('span');
+        label.className = 'idx-label font-mono font-semibold leading-none pointer-events-none select-none';
+        label.textContent = idx;
+        cell.appendChild(label);
+
+        applyCellStyle(cell, idx);
+
+        cell.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        cell.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          if (state.isPicking || e.altKey) {
+            pickPixelColor(idx);
+            return;
+          }
+          state.isDrawing = true;
+          state.drawButton = e.button;
+          paintPixel(idx, e.button === 2);
+        });
+
+        cell.addEventListener('pointerenter', () => {
+          updateHoverInfo(idx, x, y);
+          if (state.isDrawing && !state.isPicking) {
+            paintPixel(idx, state.drawButton === 2);
+          }
+        });
+
+        return cell;
+      }
+
+      function renderCanvas() {
+        pruneAllFramesToCurrentSize();
+        const total = getTotalLeds();
+        el.ledCanvas.innerHTML = '';
+
+        if (state.mode === 'strip') {
+          const grid = document.createElement('div');
+          grid.className = 'flex flex-wrap justify-center gap-2';
+          for (let i = 0; i < total; i++) {
+            grid.appendChild(createLedCell(i, 'w-10 h-10 sm:w-11 sm:h-11 rounded-lg text-[11px]'));
+          }
+          el.ledCanvas.appendChild(grid);
+        } else {
+          const grid = document.createElement('div');
+          grid.className = 'grid gap-1.5 mx-auto w-fit';
+          grid.style.gridTemplateColumns = `repeat(${state.matrixWidth}, minmax(0, 1fr))`;
+
+          const cellSize = state.matrixWidth > 18 ? 'w-6 h-6 sm:w-7 sm:h-7 text-[8px]'
+            : state.matrixWidth > 12 ? 'w-7 h-7 sm:w-8 sm:h-8 text-[9px]'
+            : state.matrixWidth > 8 ? 'w-8 h-8 sm:w-9 sm:h-9 text-[10px]'
+            : 'w-10 h-10 sm:w-11 sm:h-11 text-[11px]';
+
+          for (let r = 0; r < state.matrixHeight; r++) {
+            for (let c = 0; c < state.matrixWidth; c++) {
+              const idx = getMatrixIndex(r, c);
+              grid.appendChild(createLedCell(idx, `${cellSize} rounded-md`, c, r));
+            }
+          }
+          el.ledCanvas.appendChild(grid);
+        }
+
+        updateJsonRecipe();
+      }
+
+      // =======================================================================
+      // UI Synchronizers
+      // =======================================================================
+      function updateBrushUI() {
+        el.valR.textContent = state.brush.r;
+        el.valG.textContent = state.brush.g;
+        el.valB.textContent = state.brush.b;
+        el.valW.textContent = state.brush.w;
+        el.valScale.textContent = `${state.brush.scale}%`;
+        el.valTemp.textContent = `${state.tempK}K`;
+
+        el.sliderR.value = state.brush.r;
+        el.sliderG.value = state.brush.g;
+        el.sliderB.value = state.brush.b;
+        el.sliderW.value = state.brush.w;
+        el.sliderScale.value = state.brush.scale;
+        el.sliderTemp.value = state.tempK;
+        el.wSliderGroup.classList.toggle('hidden', state.colorMode !== 'rgbw');
+
+        const scaled = getScaledBrush();
+        el.scaledOutputLabel.textContent = formatColorString(scaled);
+        const preview = getPreviewCss(scaled);
+        el.brushPreviewSwatch.style.backgroundColor = preview.bg;
+        el.brushPreviewSwatch.style.boxShadow = preview.glow;
+      }
+
+      function updateToggleStyles() {
+        const isStrip = state.mode === 'strip';
+        el.modeStripBtn.className = `py-1.5 text-xs font-medium rounded-md transition ${isStrip ? 'bg-cyan-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'}`;
+        el.modeMatrixBtn.className = `py-1.5 text-xs font-medium rounded-md transition ${!isStrip ? 'bg-cyan-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'}`;
+        el.stripConfig.classList.toggle('hidden', !isStrip);
+        el.matrixConfig.classList.toggle('hidden', isStrip);
+
+        const total = getTotalLeds();
+        el.matrixTotalLabel.textContent = total;
+        el.matrixMaxIdxLabel.textContent = Math.max(0, total - 1);
+
+        const isRgbw = state.colorMode === 'rgbw';
+        el.chanRgbBtn.className = `py-1.5 text-xs font-medium rounded-md transition ${!isRgbw ? 'bg-amber-500 text-slate-950 font-semibold shadow-sm' : 'text-slate-400 hover:text-slate-200'}`;
+        el.chanRgbwBtn.className = `py-1.5 text-xs font-medium rounded-md transition ${isRgbw ? 'bg-amber-500 text-slate-950 font-semibold shadow-sm' : 'text-slate-400 hover:text-slate-200'}`;
+
+        const isArr = state.outputFormat === 'array';
+        el.fmtArrayBtn.className = `px-2.5 py-1 rounded font-mono transition ${isArr ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-slate-200'}`;
+        el.fmtHexBtn.className = `px-2.5 py-1 rounded font-mono transition ${!isArr ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-slate-200'}`;
+
+        if (isStrip) {
+          el.wiringHint.textContent = `Strip mode · ${total} LEDs (0–${total - 1})`;
+        } else {
+          const originNames = { tl: 'Top Left', tr: 'Top Right', bl: 'Bottom Left', br: 'Bottom Right' };
+          el.wiringHint.textContent = `Matrix ${state.matrixWidth}×${state.matrixHeight} · ${state.matrixWiring} · ${originNames[state.matrixOrigin]}`;
+        }
+      }
+
+      // =======================================================================
+      // Animation Frames & Live Network Streaming
+      // =======================================================================
+      function clonePixelMap(src) {
+        const copy = new Map();
+        src.forEach((val, key) => copy.set(key, { ...val }));
+        return copy;
+      }
+
+      function getFrameDelayMs() {
+        return Math.max(66, Math.round(1000 / Math.max(1, state.fps)));
+      }
+
+      function showStreamStatus(msg, tone = 'info') {
+        const s = el.streamStatus;
+        s.classList.remove('hidden', 'bg-emerald-950/60', 'text-emerald-300', 'bg-red-950/60', 'text-red-300', 'bg-sky-950/60', 'text-sky-300');
+        if (tone === 'success') s.classList.add('bg-emerald-950/60', 'text-emerald-300');
+        else if (tone === 'error') s.classList.add('bg-red-950/60', 'text-red-300');
+        else s.classList.add('bg-sky-950/60', 'text-sky-300');
+        s.textContent = msg;
+      }
+
+      function updatePlaybackUI() {
+        const count = state.frames.length;
+        const selCount = state.selectedFrameIndices.size;
+        el.frameCountBadge.textContent = selCount > 1
+          ? `Frame ${state.currentFrameIndex + 1} / ${count} (${selCount} sel)`
+          : `Frame ${state.currentFrameIndex + 1} / ${count}`;
+        el.playPauseIcon.textContent = state.isPlaying ? '❚❚' : '▶';
+        el.playPauseText.textContent = state.isPlaying ? 'Pause' : 'Play';
+        el.playPauseBtn.className = state.isPlaying
+          ? 'px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white flex items-center gap-1.5 transition'
+          : 'px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-semibold text-white flex items-center gap-1.5 transition';
+
+        el.streamBadge.classList.toggle('hidden', !state.isStreaming);
+        el.streamToggleText.textContent = state.isStreaming ? 'Stop Streaming' : 'Stream to WLED';
+        el.streamToggleBtn.className = state.isStreaming
+          ? 'px-3.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-semibold text-white transition whitespace-nowrap flex items-center gap-1.5'
+          : 'px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition whitespace-nowrap flex items-center gap-1.5';
+
+        el.fpsLabel.textContent = `${state.fps} FPS (${getFrameDelayMs()}ms)`;
+        el.deleteFrameBtn.disabled = count <= 1;
+        el.deleteFrameBtn.classList.toggle('opacity-40', count <= 1);
+      }
+
+      function renderFramesStrip() {
+        el.framesStrip.innerHTML = '';
+        const totalLeds = getTotalLeds();
+
+        const clearDropIndicators = () => {
+          el.framesStrip.querySelectorAll('.frame-thumb').forEach(item => {
+            item.classList.remove('drag-over-left', 'drag-over-right', 'is-dragging');
+          });
+        };
+
+        state.frames.forEach((frameMap, fIdx) => {
+          const isActive = fIdx === state.currentFrameIndex;
+          const isSelected = state.selectedFrameIndices.has(fIdx);
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.draggable = true;
+          card.dataset.frameIndex = String(fIdx);
+          card.className = `frame-thumb shrink-0 w-24 p-2 rounded-lg bg-[#0f172a] border border-[#334155] hover:border-slate-500 text-left flex flex-col gap-1.5 transition cursor-grab active:cursor-grabbing ${isActive ? 'is-active' : ''} ${isSelected ? 'is-selected' : ''}`;
+          const thumb = document.createElement('canvas');
+          const tw = 78;
+          const th = 44;
+          thumb.width = tw;
+          thumb.height = th;
+          thumb.className = 'w-full h-[44px] rounded bg-[#0a0f1d] border border-slate-800 block pointer-events-none';
+          const ctx = thumb.getContext('2d');
+
+          if (state.mode === 'matrix') {
+            const cols = Math.max(1, state.matrixWidth);
+            const rows = Math.max(1, state.matrixHeight);
+            const cw = tw / cols;
+            const ch = th / rows;
+            for (let r = 0; r < rows; r++) {
+              for (let c = 0; c < cols; c++) {
+                const idx = getMatrixIndex(r, c);
+                const px = frameMap.get(idx);
+                if (px && !isColorOff(px)) {
+                  ctx.fillStyle = getPreviewCss(px).bg;
+                  ctx.fillRect(c * cw + 0.3, r * ch + 0.3, Math.max(1, cw - 0.6), Math.max(1, ch - 0.6));
+                }
+              }
+            }
+          } else {
+            const cols = Math.min(totalLeds, 30);
+            const rows = Math.ceil(totalLeds / cols);
+            const cw = tw / cols;
+            const ch = th / rows;
+            for (let i = 0; i < totalLeds; i++) {
+              const px = frameMap.get(i);
+              if (px && !isColorOff(px)) {
+                const r = Math.floor(i / cols);
+                const c = i % cols;
+                ctx.fillStyle = getPreviewCss(px).bg;
+                ctx.fillRect(c * cw + 0.3, r * ch + 0.3, Math.max(1, cw - 0.6), Math.max(1, ch - 0.6));
+              }
+            }
+          }
+
+          let activePx = 0;
+          frameMap.forEach((c, idx) => {
+            if (idx >= 0 && idx < totalLeds && !isColorOff(c)) activePx++;
+          });
+
+          const footer = document.createElement('div');
+          footer.className = 'flex items-center justify-between text-[10px] font-mono w-full pointer-events-none';
+          footer.innerHTML = `<span class="${isActive ? 'text-cyan-300 font-semibold' : 'text-slate-300'}">F${fIdx + 1}</span><span class="text-slate-500">${activePx} px</span>`;
+
+          card.appendChild(thumb);
+          card.appendChild(footer);
+          card.addEventListener('click', (e) => {
+            if (e.shiftKey) {
+              const anchor = state.selectionAnchorIndex !== null ? state.selectionAnchorIndex : state.currentFrameIndex;
+              const start = Math.min(anchor, fIdx);
+              const end = Math.max(anchor, fIdx);
+              const nextSel = (e.ctrlKey || e.metaKey) ? new Set(state.selectedFrameIndices) : new Set();
+              for (let i = start; i <= end; i++) nextSel.add(i);
+              state.selectedFrameIndices = nextSel;
+              state.currentFrameIndex = fIdx;
+              state.pixels = state.frames[fIdx];
+              renderCanvas();
+              renderFramesStrip();
+            } else if (e.ctrlKey || e.metaKey) {
+              const nextSel = new Set(state.selectedFrameIndices);
+              if (nextSel.has(fIdx)) {
+                if (nextSel.size > 1) {
+                  nextSel.delete(fIdx);
+                  state.selectedFrameIndices = nextSel;
+                  if (state.currentFrameIndex === fIdx) {
+                    const fallback = Array.from(nextSel)[0];
+                    state.currentFrameIndex = fallback;
+                    state.pixels = state.frames[fallback];
+                    renderCanvas();
+                  }
+                }
+              } else {
+                nextSel.add(fIdx);
+                state.selectedFrameIndices = nextSel;
+                state.selectionAnchorIndex = fIdx;
+                state.currentFrameIndex = fIdx;
+                state.pixels = state.frames[fIdx];
+                renderCanvas();
+              }
+              renderFramesStrip();
+            } else {
+              state.selectedFrameIndices = new Set([fIdx]);
+              state.selectionAnchorIndex = fIdx;
+              switchFrame(fIdx);
+            }
+          });
+
+          card.addEventListener('dragstart', (e) => {
+            state.draggedFrameIndex = fIdx;
+            if (!state.selectedFrameIndices.has(fIdx)) {
+              state.selectedFrameIndices = new Set([fIdx]);
+              state.selectionAnchorIndex = fIdx;
+              renderFramesStrip();
+            }
+            card.classList.add('is-dragging');
+            if (e.dataTransfer) {
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData('text/plain', String(fIdx));
+            }
+          });
+
+          card.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+            if (state.draggedFrameIndex === null || state.draggedFrameIndex === fIdx) return;
+            const rect = card.getBoundingClientRect();
+            const placeAfter = e.clientX > rect.left + rect.width / 2;
+            card.classList.toggle('drag-over-left', !placeAfter);
+            card.classList.toggle('drag-over-right', placeAfter);
+          });
+
+          card.addEventListener('dragleave', () => {
+            card.classList.remove('drag-over-left', 'drag-over-right');
+          });
+
+          card.addEventListener('drop', (e) => {
+            e.preventDefault();
+            const fromIdx = state.draggedFrameIndex !== null
+              ? state.draggedFrameIndex
+              : parseInt(e.dataTransfer ? e.dataTransfer.getData('text/plain') : '-1', 10);
+            const rect = card.getBoundingClientRect();
+            const placeAfter = e.clientX > rect.left + rect.width / 2;
+            clearDropIndicators();
+            state.draggedFrameIndex = null;
+
+            if (Number.isNaN(fromIdx) || fromIdx < 0 || fromIdx >= state.frames.length) return;
+            const movingIndices = (state.selectedFrameIndices.has(fromIdx) && state.selectedFrameIndices.size > 1)
+              ? Array.from(state.selectedFrameIndices).sort((a, b) => a - b)
+              : [fromIdx];
+
+            if (movingIndices.includes(fIdx)) return;
+
+            const insertSlot = placeAfter ? fIdx + 1 : fIdx;
+            const movingSet = new Set(movingIndices);
+            const activeFrameRef = state.frames[state.currentFrameIndex];
+            const movingFrames = movingIndices.map(i => state.frames[i]);
+            const remaining = state.frames.filter((_, i) => !movingSet.has(i));
+
+            let removedBeforeSlot = 0;
+            for (const mIdx of movingIndices) {
+              if (mIdx < insertSlot) removedBeforeSlot++;
+            }
+            const finalInsertIdx = Math.max(0, Math.min(remaining.length, insertSlot - removedBeforeSlot));
+            remaining.splice(finalInsertIdx, 0, ...movingFrames);
+            state.frames = remaining;
+
+            const newSel = new Set();
+            for (let k = 0; k < movingFrames.length; k++) newSel.add(finalInsertIdx + k);
+            state.selectedFrameIndices = newSel;
+            state.currentFrameIndex = Math.max(0, state.frames.indexOf(activeFrameRef));
+            state.selectionAnchorIndex = state.currentFrameIndex;
+            state.pixels = state.frames[state.currentFrameIndex];
+
+            renderFramesStrip();
+            updateJsonRecipe();
+          });
+
+          card.addEventListener('dragend', () => {
+            state.draggedFrameIndex = null;
+            clearDropIndicators();
+          });
+
+          el.framesStrip.appendChild(card);
+        });
+
+        updatePlaybackUI();
+      }
+
+      function switchFrame(index) {
+        if (index < 0 || index >= state.frames.length) return;
+        state.currentFrameIndex = index;
+        state.pixels = state.frames[index];
+        if (!state.selectedFrameIndices || state.selectedFrameIndices.size === 0) {
+          state.selectedFrameIndices = new Set([index]);
+          state.selectionAnchorIndex = index;
+        }
+        renderCanvas();
+        renderFramesStrip();
+      }
+
+      async function pushCurrentFrameToWled() {
+        if (!state.isStreaming || state.isStreamRequestInFlight) return;
+        const rawIp = el.wledIpInput.value.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+        if (!rawIp) {
+          stopStreaming();
+          showStreamStatus('Streaming stopped: enter a valid WLED IP address.', 'error');
+          return;
+        }
+        state.isStreamRequestInFlight = true;
+        try {
+          const res = await fetch(`http://${rawIp}/json/state`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(buildPayload()),
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        } catch (err) {
+          showStreamStatus(`Stream hiccup to ${rawIp} (${err.message}) — check Wi-Fi or CORS.`, 'error');
+        } finally {
+          state.isStreamRequestInFlight = false;
+        }
+      }
+
+      function advancePlaybackFrame() {
+        let next = state.currentFrameIndex + 1;
+        if (next >= state.frames.length) {
+          if (state.loop) next = 0;
+          else {
+            stopPlayback();
+            if (state.isStreaming) stopStreaming();
+            return;
+          }
+        }
+        switchFrame(next);
+        if (state.isStreaming) pushCurrentFrameToWled();
+      }
+
+      function startPlayback() {
+        if (state.playbackTimer) clearInterval(state.playbackTimer);
+        state.isPlaying = true;
+        state.playbackTimer = setInterval(advancePlaybackFrame, getFrameDelayMs());
+        updatePlaybackUI();
+      }
+
+      function stopPlayback() {
+        if (state.playbackTimer) {
+          clearInterval(state.playbackTimer);
+          state.playbackTimer = null;
+        }
+        state.isPlaying = false;
+        updatePlaybackUI();
+      }
+
+      function stopStreaming() {
+        state.isStreaming = false;
+        state.isStreamRequestInFlight = false;
+        stopPlayback();
+        updatePlaybackUI();
+        showStreamStatus('Streaming stopped.', 'info');
+      }
+
+      function startStreaming() {
+        const rawIp = el.wledIpInput.value.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+        if (!rawIp) {
+          showStreamStatus('Enter your WLED IP address before starting live streaming.', 'error');
+          el.wledIpInput.focus();
+          return;
+        }
+        state.isStreaming = true;
+        showStreamStatus(`Streaming ${state.frames.length} frame(s) to http://${rawIp}/json/state at ${state.fps} FPS...`, 'success');
+        pushCurrentFrameToWled();
+        startPlayback();
+      }
+
+      function exportAnimationJson() {
+        const data = {
+          version: 1,
+          mode: state.mode,
+          stripCount: state.stripCount,
+          matrixWidth: state.matrixWidth,
+          matrixHeight: state.matrixHeight,
+          matrixWiring: state.matrixWiring,
+          matrixOrigin: state.matrixOrigin,
+          colorMode: state.colorMode,
+          fps: state.fps,
+          loop: state.loop,
+          frames: state.frames.map(fm => {
+            const obj = {};
+            fm.forEach((v, k) => { if (!isColorOff(v)) obj[k] = { ...v }; });
+            return obj;
+          }),
+        };
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `wled_animation_${state.frames.length}frames.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showStreamStatus(`Exported ${state.frames.length} frame(s) to JSON.`, 'success');
+      }
+
+      function importAnimationJson(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const data = JSON.parse(String(reader.result));
+            if (!Array.isArray(data.frames) || data.frames.length === 0) {
+              throw new Error('JSON must contain a non-empty "frames" array.');
+            }
+            stopStreaming();
+            if (data.mode === 'strip' || data.mode === 'matrix') state.mode = data.mode;
+            if (typeof data.stripCount === 'number') {
+              state.stripCount = Math.max(1, Math.min(512, data.stripCount));
+              el.stripCount.value = state.stripCount;
+            }
+            if (typeof data.matrixWidth === 'number') {
+              state.matrixWidth = Math.max(1, Math.min(32, data.matrixWidth));
+              el.matrixWidth.value = state.matrixWidth;
+            }
+            if (typeof data.matrixHeight === 'number') {
+              state.matrixHeight = Math.max(1, Math.min(32, data.matrixHeight));
+              el.matrixHeight.value = state.matrixHeight;
+            }
+            if (data.matrixWiring === 'serpentine' || data.matrixWiring === 'progressive') {
+              state.matrixWiring = data.matrixWiring;
+              el.matrixWiring.value = data.matrixWiring;
+            }
+            if (['tl', 'tr', 'bl', 'br'].includes(data.matrixOrigin)) {
+              state.matrixOrigin = data.matrixOrigin;
+              el.matrixOrigin.value = data.matrixOrigin;
+            }
+            if (data.colorMode === 'rgb' || data.colorMode === 'rgbw') state.colorMode = data.colorMode;
+            if (typeof data.fps === 'number') {
+              state.fps = Math.max(1, Math.min(15, Math.round(data.fps)));
+              el.fpsSlider.value = state.fps;
+            }
+            if (typeof data.loop === 'boolean') {
+              state.loop = data.loop;
+              el.loopToggle.checked = data.loop;
+            }
+            state.frames = data.frames.map(frameObj => {
+              const m = new Map();
+              if (frameObj && typeof frameObj === 'object') {
+                Object.entries(frameObj).forEach(([k, v]) => {
+                  const idx = parseInt(k, 10);
+                  if (!Number.isNaN(idx) && v && typeof v === 'object') {
+                    m.set(idx, {
+                      r: clampByte(v.r),
+                      g: clampByte(v.g),
+                      b: clampByte(v.b),
+                      w: clampByte(v.w || 0),
+                    });
+                  }
+                });
+              }
+              return m;
+            });
+            state.currentFrameIndex = 0;
+            state.pixels = state.frames[0];
+            state.selectedFrameIndices = new Set([0]);
+            state.selectionAnchorIndex = 0;
+            updateToggleStyles();
+            updateBrushUI();
+            renderCanvas();
+            renderFramesStrip();
+            showStreamStatus(`Imported ${state.frames.length} frame(s) from ${file.name}.`, 'success');
+          } catch (err) {
+            showStreamStatus(`Import failed: ${err.message}`, 'error');
+          }
+        };
+        reader.readAsText(file);
+      }
+
+      // =======================================================================
+      // Event Bindings (input + change for immediate updates)
+      // =======================================================================
+      function onHardwareConfigChanged() {
+        updateToggleStyles();
+        renderCanvas();
+        renderFramesStrip();
+      }
+
+      window.addEventListener('pointerup', () => { state.isDrawing = false; });
+
+      el.modeStripBtn.addEventListener('click', () => {
+        state.mode = 'strip';
+        onHardwareConfigChanged();
+      });
+      el.modeMatrixBtn.addEventListener('click', () => {
+        state.mode = 'matrix';
+        onHardwareConfigChanged();
+      });
+
+      ['input', 'change'].forEach(evt => {
+        el.stripCount.addEventListener(evt, () => {
+          state.stripCount = Math.max(1, Math.min(512, parseInt(el.stripCount.value, 10) || 1));
+          onHardwareConfigChanged();
+        });
+        el.matrixWidth.addEventListener(evt, () => {
+          state.matrixWidth = Math.max(1, Math.min(32, parseInt(el.matrixWidth.value, 10) || 1));
+          onHardwareConfigChanged();
+        });
+        el.matrixHeight.addEventListener(evt, () => {
+          state.matrixHeight = Math.max(1, Math.min(32, parseInt(el.matrixHeight.value, 10) || 1));
+          onHardwareConfigChanged();
+        });
+        el.matrixWiring.addEventListener(evt, () => {
+          state.matrixWiring = el.matrixWiring.value;
+          onHardwareConfigChanged();
+        });
+        el.matrixOrigin.addEventListener(evt, () => {
+          state.matrixOrigin = el.matrixOrigin.value;
+          onHardwareConfigChanged();
+        });
+      });
+
+      el.chanRgbBtn.addEventListener('click', () => {
+        state.colorMode = 'rgb';
+        updateToggleStyles();
+        updateBrushUI();
+        renderCanvas();
+        renderFramesStrip();
+      });
+      el.chanRgbwBtn.addEventListener('click', () => {
+        state.colorMode = 'rgbw';
+        updateToggleStyles();
+        updateBrushUI();
+        renderCanvas();
+        renderFramesStrip();
+      });
+
+      el.showIndicesToggle.addEventListener('change', () => {
+        state.showIndices = el.showIndicesToggle.checked;
+        el.ledCanvas.querySelectorAll('.led-cell').forEach(cell => {
+          applyCellStyle(cell, Number(cell.dataset.index));
+        });
+      });
+
+      el.segmentId.addEventListener('input', () => {
+        state.segmentId = Math.max(0, Math.min(31, parseInt(el.segmentId.value, 10) || 0));
+        updateJsonRecipe();
+      });
+      el.masterBri.addEventListener('input', () => {
+        state.masterBri = clampByte(el.masterBri.value);
+        updateJsonRecipe();
+      });
+      el.segBri.addEventListener('input', () => {
+        state.segBri = clampByte(el.segBri.value);
+        updateJsonRecipe();
+      });
+
+      el.colorPickBtn.addEventListener('click', () => setPickMode(!state.isPicking));
+
+      el.sliderTemp.addEventListener('input', (e) => {
+        state.tempK = parseInt(e.target.value, 10) || 3000;
+        const c = kelvinToColor(state.tempK);
+        state.brush.r = c.r;
+        state.brush.g = c.g;
+        state.brush.b = c.b;
+        if (state.colorMode === 'rgbw') state.brush.w = c.w;
+        updateBrushUI();
+      });
+
+      ['R', 'G', 'B', 'W'].forEach(ch => {
+        el[`slider${ch}`].addEventListener('input', (e) => {
+          state.brush[ch.toLowerCase()] = clampByte(e.target.value);
+          updateBrushUI();
+        });
+      });
+
+      el.sliderScale.addEventListener('input', (e) => {
+        const val = parseInt(e.target.value, 10);
+        state.brush.scale = Math.max(0, Math.min(100, Number.isNaN(val) ? 100 : val));
+        updateBrushUI();
+      });
+
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const p = btn.dataset.preset;
+          if (p === 'w-dim') {
+            state.brush = state.colorMode === 'rgbw'
+              ? { r: 0, g: 0, b: 0, w: 20, scale: 100 }
+              : { r: 20, g: 16, b: 10, w: 0, scale: 100 };
+          } else if (p === 'warm-amber') {
+            state.brush = { r: 45, g: 12, b: 0, w: state.colorMode === 'rgbw' ? 10 : 0, scale: 100 };
+          } else if (p === 'deep-red') {
+            state.brush = { r: 35, g: 0, b: 0, w: 0, scale: 100 };
+          } else if (p === 'full-white') {
+            state.brush = state.colorMode === 'rgbw'
+              ? { r: 0, g: 0, b: 0, w: 255, scale: 100 }
+              : { r: 255, g: 255, b: 255, w: 0, scale: 100 };
+          } else if (p === 'eraser') {
+            state.brush = { r: 0, g: 0, b: 0, w: 0, scale: 100 };
+          }
+          updateBrushUI();
+        });
+      });
+
+      el.fillAllBtn.addEventListener('click', () => {
+        const scaled = getScaledBrush();
+        const total = getTotalLeds();
+        if (isColorOff(scaled)) state.pixels.clear();
+        else {
+          for (let i = 0; i < total; i++) state.pixels.set(i, { ...scaled });
+        }
+        renderCanvas();
+        renderFramesStrip();
+      });
+
+      const clearActiveFrame = () => {
+        state.pixels.clear();
+        renderCanvas();
+        renderFramesStrip();
+      };
+      el.clearFrameCanvasBtn.addEventListener('click', clearActiveFrame);
+      el.clearFrameBtn.addEventListener('click', clearActiveFrame);
+
+      el.resetViewBtn.addEventListener('click', () => {
+        el.ledCanvasScroll.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+        renderCanvas();
+      });
+
+      // Timeline listeners
+      el.addFrameBtn.addEventListener('click', () => {
+        const insertAt = state.currentFrameIndex + 1;
+        state.frames.splice(insertAt, 0, new Map());
+        state.selectedFrameIndices = new Set([insertAt]);
+        state.selectionAnchorIndex = insertAt;
+        switchFrame(insertAt);
+      });
+      el.duplicateFrameBtn.addEventListener('click', () => {
+        const selIndices = Array.from(state.selectedFrameIndices)
+          .filter(i => i >= 0 && i < state.frames.length)
+          .sort((a, b) => a - b);
+
+        if (selIndices.length > 1) {
+          const clones = selIndices.map(i => clonePixelMap(state.frames[i]));
+          const insertAt = selIndices[selIndices.length - 1] + 1;
+          state.frames.splice(insertAt, 0, ...clones);
+          const newSel = new Set();
+          for (let k = 0; k < clones.length; k++) newSel.add(insertAt + k);
+          state.selectedFrameIndices = newSel;
+          state.selectionAnchorIndex = insertAt + clones.length - 1;
+          switchFrame(insertAt);
+        } else {
+          const targetIdx = selIndices.length === 1 ? selIndices[0] : state.currentFrameIndex;
+          const insertAt = targetIdx + 1;
+          state.frames.splice(insertAt, 0, clonePixelMap(state.frames[targetIdx]));
+          state.selectedFrameIndices = new Set([insertAt]);
+          state.selectionAnchorIndex = insertAt;
+          switchFrame(insertAt);
+        }
+      });
+      el.deleteFrameBtn.addEventListener('click', () => {
+        if (state.frames.length <= 1) return;
+        const selIndices = Array.from(state.selectedFrameIndices)
+          .filter(i => i >= 0 && i < state.frames.length)
+          .sort((a, b) => a - b);
+        if (selIndices.length > 1 && selIndices.length < state.frames.length) {
+          const delSet = new Set(selIndices);
+          const firstDel = selIndices[0];
+          state.frames = state.frames.filter((_, i) => !delSet.has(i));
+          const nextIdx = Math.min(firstDel, state.frames.length - 1);
+          state.selectedFrameIndices = new Set([nextIdx]);
+          state.selectionAnchorIndex = nextIdx;
+          switchFrame(nextIdx);
+          return;
+        }
+        state.frames.splice(state.currentFrameIndex, 1);
+        const nextIdx = Math.min(state.currentFrameIndex, state.frames.length - 1);
+        state.selectedFrameIndices = new Set([nextIdx]);
+        state.selectionAnchorIndex = nextIdx;
+        switchFrame(nextIdx);
+      });
+      el.duplicateFrameBtn.addEventListener('click', () => {
+        state.frames.splice(state.currentFrameIndex + 1, 0, clonePixelMap(state.pixels));
+        switchFrame(state.currentFrameIndex + 1);
+      });
+      el.deleteFrameBtn.addEventListener('click', () => {
+        if (state.frames.length <= 1) return;
+        state.frames.splice(state.currentFrameIndex, 1);
+        switchFrame(Math.min(state.currentFrameIndex, state.frames.length - 1));
+      });
+      el.playPauseBtn.addEventListener('click', () => {
+        if (state.isPlaying) {
+          stopPlayback();
+          if (state.isStreaming) stopStreaming();
+        } else {
+          startPlayback();
+        }
+      });
+      el.loopToggle.addEventListener('change', () => { state.loop = el.loopToggle.checked; });
+      el.fpsSlider.addEventListener('input', (e) => {
+        state.fps = Math.max(1, Math.min(15, parseInt(e.target.value, 10) || 4));
+        updatePlaybackUI();
+        if (state.isPlaying) startPlayback();
+      });
+      el.exportAnimBtn.addEventListener('click', exportAnimationJson);
+      el.importAnimBtn.addEventListener('click', () => el.importAnimFile.click());
+      el.importAnimFile.addEventListener('change', (e) => {
+        importAnimationJson(e.target.files[0]);
+        e.target.value = '';
+      });
+
+      // JSON format & network listeners
+      el.fmtArrayBtn.addEventListener('click', () => {
+        state.outputFormat = 'array';
+        updateToggleStyles();
+        updateBrushUI();
+        updateJsonRecipe();
+      });
+      el.fmtHexBtn.addEventListener('click', () => {
+        state.outputFormat = 'hex';
+        updateToggleStyles();
+        updateBrushUI();
+        updateJsonRecipe();
+      });
+      el.turnOffOthers.addEventListener('change', () => {
+        state.turnOffOthers = el.turnOffOthers.checked;
+        updateJsonRecipe();
+      });
+
+      el.copyJsonBtn.addEventListener('click', () => {
+        const text = el.jsonOutput.value;
+        const fallbackCopy = () => {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.left = '-9999px';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        };
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).catch(fallbackCopy);
+          } else {
+            fallbackCopy();
+          }
+        } catch {
+          fallbackCopy();
+        }
+        el.copyJsonText.textContent = 'Copied!';
+        el.copyJsonBtn.classList.replace('bg-cyan-600', 'bg-emerald-600');
+        setTimeout(() => {
+          el.copyJsonText.textContent = 'Copy JSON';
+          el.copyJsonBtn.classList.replace('bg-emerald-600', 'bg-cyan-600');
+        }, 1400);
+      });
+
+      el.sendWledBtn.addEventListener('click', async () => {
+        const rawIp = el.wledIpInput.value.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+        const s = el.sendStatus;
+        s.classList.remove('hidden', 'bg-emerald-950/60', 'text-emerald-300', 'bg-red-950/60', 'text-red-300', 'bg-sky-950/60', 'text-sky-300');
+        if (!rawIp) {
+          s.textContent = 'Please enter a valid WLED IP address (e.g. 192.168.1.50).';
+          s.classList.add('bg-red-950/60', 'text-red-300');
+          return;
+        }
+        const url = `http://${rawIp}/json/state`;
+        s.textContent = `Sending current frame to ${url}...`;
+        s.classList.add('bg-sky-950/60', 'text-sky-300');
+        try {
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: el.jsonOutput.value,
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          s.classList.remove('bg-sky-950/60', 'text-sky-300');
+          s.classList.add('bg-emerald-950/60', 'text-emerald-300');
+          s.textContent = `Success! Frame applied to ${rawIp}.`;
+        } catch (err) {
+          s.classList.remove('bg-sky-950/60', 'text-sky-300');
+          s.classList.add('bg-red-950/60', 'text-red-300');
+          s.textContent = `Could not reach ${url} (${err.message}). If blocked by CORS or HTTPS, copy the JSON and send via curl or a WLED Preset.`;
+        }
+      });
+
+      el.streamToggleBtn.addEventListener('click', () => {
+        if (state.isStreaming) stopStreaming();
+        else startStreaming();
+      });
+
+      // =======================================================================
+      // Initial Render on Load
+      // =======================================================================
+      state.pixels.set(12, { r: 0, g: 0, b: 0, w: 12 });
+      state.pixels.set(13, { r: 0, g: 0, b: 0, w: 25 });
+      state.pixels.set(14, { r: 0, g: 0, b: 0, w: 12 });
+
+      updateToggleStyles();
+      updateBrushUI();
+      renderCanvas();
+      renderFramesStrip();
+    });
+  </script>
+</body>
+</html>
