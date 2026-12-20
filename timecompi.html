@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Time Compi</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+
+        :root {
+            --hour-width: 80px;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #090d16;
+            background-image: radial-gradient(circle at 20% 20%, rgba(59, 130, 246, 0.14), transparent 45%),
+                              radial-gradient(circle at 80% 80%, rgba(99, 102, 241, 0.12), transparent 45%);
+            color: white;
+            font-family: 'Inter', sans-serif;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .tc-container {
+            width: 92vw;
+            max-width: 1400px;
+            background: rgba(0, 0, 0, 0.45);
+            backdrop-filter: blur(20px);
+            border-radius: 32px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            overflow: hidden;
+        }
+
+        .timeline-scroll::-webkit-scrollbar { height: 6px; }
+        .timeline-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 10px; }
+
+        .hour-tile {
+            min-width: var(--hour-width);
+            width: var(--hour-width);
+            transition: all 0.2s ease;
+        }
+
+        .day-night-0 { background-color: rgba(15, 23, 42, 0.45); color: #64748b; }
+        .day-night-1 { background-color: rgba(51, 65, 85, 0.45); color: #f1f5f9; }
+        .day-night-2 { background-color: rgba(30, 41, 59, 0.45); color: #cbd5e1; border-bottom: 2px solid #3b82f6; }
+        .active-hour {
+            background-color: #3b82f6 !important;
+            color: white !important;
+            box-shadow: 0 0 20px rgba(59, 130, 246, 0.4);
+            z-index: 10;
+        }
+
+        .city-row-info {
+            background: rgba(15, 23, 42, 0.65);
+            border-right: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .ghost { opacity: 0.4; }
+    </style>
+</head>
+<body>
+    <section class="tc-container flex flex-col h-[85vh]">
+        <header class="p-8 flex flex-col md:flex-row justify-between items-center gap-6 border-b border-white/5">
+            <div>
+                <h1 class="text-4xl font-black text-white tracking-tighter">Time Compi</h1>
+                <p class="text-white/40 text-sm font-medium">World Time Coordinator</p>
+            </div>
+            <div class="flex gap-4">
+                <div class="relative">
+                    <input
+                        type="text"
+                        id="citySearch"
+                        placeholder="Add city..."
+                        class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 outline-none w-64 focus:w-80 transition-all text-sm"
+                    >
+                    <div
+                        id="searchResults"
+                        class="absolute z-50 w-full bg-zinc-900 border border-white/10 rounded-xl shadow-2xl mt-2 hidden max-h-60 overflow-y-auto"
+                    ></div>
+                </div>
+                <button
+                    id="resetTime"
+                    class="px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl transition shadow-lg active:scale-95 text-sm"
+                >
+                    Now
+                </button>
+            </div>
+        </header>
+
+        <div class="flex-grow overflow-hidden flex flex-col">
+            <div class="flex border-b border-white/5 bg-white/5 sticky top-0 z-20">
+                <div class="w-48 md:w-64 flex-shrink-0 p-5 font-bold text-white/30 uppercase tracking-widest text-[10px] border-r border-white/5">
+                    Location
+                </div>
+                <div class="flex-grow overflow-x-auto timeline-scroll flex" id="masterTimeline"></div>
+            </div>
+            <div id="cityRows" class="flex-grow overflow-y-auto divide-y divide-white/5"></div>
+        </div>
+    </section>
+
+    <script>
+        let selectedTime = new Date();
+        const allTimezones = Intl.supportedValuesOf('timeZone');
+        let tcCities = JSON.parse(localStorage.getItem('time-compi-v1-cities')) || [
+            { id: 'local', name: 'Local', zone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+            { id: 'ny', name: 'New York', zone: 'America/New_York' },
+            { id: 'tky', name: 'Tokyo', zone: 'Asia/Tokyo' }
+        ];
+
+        function initTimeCompi() {
+            renderTCMasterHeader();
+            renderTCRows();
+            setupTCDragAndDrop();
+            setupTCSearch();
+
+            document.getElementById('resetTime').onclick = () => {
+                selectedTime = new Date();
+                renderTCRows();
+                scrollToTCHour();
+            };
+
+            const masterEl = document.getElementById('masterTimeline');
+            masterEl.onscroll = () => {
+                document.querySelectorAll('.city-timeline').forEach(s => {
+                    s.scrollLeft = masterEl.scrollLeft;
+                });
+            };
+
+            setTimeout(scrollToTCHour, 150);
+        }
+
+        function scrollToTCHour() {
+            const master = document.getElementById('masterTimeline');
+            const target = (selectedTime.getHours() * 80) - (master.offsetWidth / 2) + 40;
+            master.scrollTo({ left: target, behavior: 'smooth' });
+        }
+
+        function renderTCMasterHeader() {
+            const master = document.getElementById('masterTimeline');
+            master.innerHTML = '';
+            for (let i = 0; i < 24; i++) {
+                const div = document.createElement('div');
+                div.className = 'hour-tile py-4 text-center text-[10px] font-black text-white/20 border-r border-white/5 flex-shrink-0';
+                div.innerText = i === 0 ? '12 AM' : (i > 12 ? (i - 12) + ' PM' : (i === 12 ? '12 PM' : i + ' AM'));
+                master.appendChild(div);
+            }
+        }
+
+        function renderTCRows() {
+            const container = document.getElementById('cityRows');
+            container.innerHTML = '';
+
+            const baseZone = tcCities[0]?.zone || 'UTC';
+            const fmt = new Intl.DateTimeFormat('en-US', {
+                timeZone: baseZone,
+                year: 'numeric',
+                month: 'numeric',
+                day: 'numeric'
+            });
+            const parts = fmt.formatToParts(selectedTime);
+            const dMap = {};
+            parts.forEach(p => { dMap[p.type] = p.value; });
+            const startOfDisplay = new Date(
+                `${dMap.year}-${dMap.month.padStart(2, '0')}-${dMap.day.padStart(2, '0')}T00:00:00`
+            );
+
+            tcCities.forEach(city => {
+                const row = document.createElement('div');
+                row.className = 'flex group hover:bg-white/5 relative h-20';
+
+                const timeStr = new Intl.DateTimeFormat('en-US', {
+                    hour: 'numeric',
+                    minute: '2-digit',
+                    hour12: true,
+                    timeZone: city.zone
+                }).format(selectedTime);
+
+                const info = document.createElement('div');
+                info.className = 'city-row-info w-48 md:w-64 flex-shrink-0 p-5 flex items-center gap-4 z-10';
+                info.innerHTML = `
+                    <div class="drag-handle text-white/10 hover:text-blue-400 cursor-grab">⠿</div>
+                    <div class="flex-grow overflow-hidden">
+                        <div class="font-bold text-[12px] truncate text-white/90">${city.name}</div>
+                        <div class="text-[9px] text-blue-500 font-bold tabular-nums">${timeStr}</div>
+                    </div>
+                    <button class="opacity-0 group-hover:opacity-100 text-white/20 hover:text-red-400" onclick="removeTCCity('${city.id}')">✕</button>
+                `;
+
+                const timeline = document.createElement('div');
+                timeline.className = 'flex-grow overflow-x-hidden flex city-timeline items-center';
+
+                for (let h = 0; h < 24; h++) {
+                    const hDate = new Date(startOfDisplay.getTime() + (h * 3600000));
+                    const zHour = parseInt(
+                        new Intl.DateTimeFormat('en-US', {
+                            timeZone: city.zone,
+                            hour: 'numeric',
+                            hour12: false
+                        }).format(hDate),
+                        10
+                    );
+                    const status = (zHour >= 9 && zHour < 18) ? 1 : (zHour >= 7 && zHour < 21) ? 2 : 0;
+                    const isSel =
+                        new Intl.DateTimeFormat('en-US', { hour: 'numeric', timeZone: city.zone }).format(selectedTime) ===
+                        new Intl.DateTimeFormat('en-US', { hour: 'numeric', timeZone: city.zone }).format(hDate);
+
+                    const tile = document.createElement('div');
+                    tile.className = `hour-tile h-full flex items-center justify-center text-[10px] font-bold border-r border-white/5 cursor-pointer day-night-${status} ${isSel ? 'active-hour' : ''}`;
+                    tile.innerText = zHour === 0 ? '12a' : (zHour > 12 ? (zHour - 12) + 'p' : (zHour === 12 ? '12p' : zHour + 'a'));
+                    tile.onclick = () => {
+                        selectedTime = new Date(hDate);
+                        renderTCRows();
+                    };
+                    timeline.appendChild(tile);
+                }
+
+                row.appendChild(info);
+                row.appendChild(timeline);
+                container.appendChild(row);
+            });
+
+            const scrollX = document.getElementById('masterTimeline').scrollLeft;
+            document.querySelectorAll('.city-timeline').forEach(s => {
+                s.scrollLeft = scrollX;
+            });
+        }
+
+        function setupTCDragAndDrop() {
+            new Sortable(document.getElementById('cityRows'), {
+                animation: 150,
+                handle: '.drag-handle',
+                ghostClass: 'ghost',
+                onEnd: (evt) => {
+                    tcCities.splice(evt.newIndex, 0, tcCities.splice(evt.oldIndex, 1)[0]);
+                    saveTCCities();
+                    renderTCRows();
+                }
+            });
+        }
+
+        function setupTCSearch() {
+            const s = document.getElementById('citySearch');
+            const r = document.getElementById('searchResults');
+
+            s.oninput = (e) => {
+                const val = e.target.value.toLowerCase().trim();
+                if (val.length < 2) {
+                    r.classList.add('hidden');
+                    return;
+                }
+                const matches = allTimezones.filter(z => z.toLowerCase().includes(val)).slice(0, 10);
+                r.innerHTML = matches
+                    .map(m => `<div class="px-4 py-3 hover:bg-blue-600 cursor-pointer text-xs text-white border-b border-white/5" onclick="addTCCity('${m}')">${m}</div>`)
+                    .join('');
+                r.classList.toggle('hidden', matches.length === 0);
+            };
+
+            window.onclick = (e) => {
+                if (!e.target.closest('#citySearch')) r.classList.add('hidden');
+            };
+        }
+
+        window.addTCCity = (zone) => {
+            tcCities.push({
+                id: Date.now().toString(),
+                name: zone.split('/').pop().replace('_', ' '),
+                zone
+            });
+            saveTCCities();
+            renderTCRows();
+            document.getElementById('citySearch').value = '';
+        };
+
+        window.removeTCCity = (id) => {
+            tcCities = tcCities.filter(c => c.id !== id);
+            saveTCCities();
+            renderTCRows();
+        };
+
+        function saveTCCities() {
+            localStorage.setItem('time-compi-v1-cities', JSON.stringify(tcCities));
+        }
+
+        window.onload = initTimeCompi;
+    </script>
+</body>
+</html>
