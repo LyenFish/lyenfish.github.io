@@ -1,0 +1,1307 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WLED Multi-Controller Hub</title>
+    <!-- Custom Inline SVG Favicon -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0%25' y1='100%25' x2='100%25' y2='0%25'%3E%3Cstop offset='0%25' stop-color='%230ea5e9'/%3E%3Cstop offset='100%25' stop-color='%236366f1'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M32 14c-8.28 0-15 6.72-15 15 0 5.38 2.84 10.09 7.11 12.73.56.35.89.96.89 1.62V46c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2v-2.65c0-.66.33-1.27.89-1.62C44.16 39.09 47 34.38 47 29c0-8.28-6.72-15-15-15zm-4 37h8c.55 0 1 .45 1 1s-.45 1-1 1h-8c-.55 0-1-.45-1-1s.45-1 1-1z' fill='%23ffffff'/%3E%3C/svg%3E">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        wled: {
+                            bg: '#0f172a',
+                            card: '#1e293b',
+                            border: '#334155',
+                            accent: '#38bdf8',
+                            glow: '#0ea5e9'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom range slider styling for sleek dark mode look */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 18px;
+            width: 18px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+            transition: transform 0.1s ease;
+        }
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #334155;
+            border-radius: 999px;
+        }
+        input[type="color"] {
+            -webkit-appearance: none;
+            border: none;
+            width: 100%;
+            height: 42px;
+            border-radius: 0.75rem;
+            cursor: pointer;
+            background: none;
+        }
+        input[type="color"]::-webkit-color-swatch-wrapper {
+            padding: 0;
+        }
+        input[type="color"]::-webkit-color-swatch {
+            border: 2px solid #334155;
+            border-radius: 0.75rem;
+        }
+    </style>
+</head>
+<body class="bg-wled-bg text-slate-100 font-sans min-h-screen flex flex-col selection:bg-sky-500 selection:text-white">
+
+    <!-- Top Navigation & Master Controls -->
+    <header class="sticky top-0 z-30 bg-slate-900/80 backdrop-blur-md border-b border-slate-800 px-4 py-4 sm:px-8">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+            <!-- Brand Title -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-sky-500 to-indigo-500 flex items-center justify-center shadow-lg shadow-sky-500/20">
+                    <i class="fa-solid fa-lightbulb text-white text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold tracking-tight text-white">WLED Command Hub</h1>
+                    <p class="text-xs text-slate-400">Multi-ESP32 Local Controller</p>
+                </div>
+            </div>
+
+            <!-- Global / Master Actions -->
+            <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-3 w-full sm:w-auto">
+                <button onclick="masterPower(true)" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-medium text-sm transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-power-off"></i> All On
+                </button>
+                <button onclick="masterPower(false)" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 font-medium text-sm transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-moon"></i> All Off
+                </button>
+                <button onclick="refreshAllDevices()" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition" title="Sync All Devices">
+                    <i class="fa-solid fa-rotate"></i>
+                </button>
+                <button onclick="openAddModal()" class="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm shadow-lg shadow-sky-500/25 transition flex items-center gap-2">
+                    <i class="fa-solid fa-plus"></i> Add ESP32
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Dashboard Grid -->
+    <main class="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-8 py-6 space-y-6">
+        <!-- Broadcast Timer Card -->
+        <section id="timerCard" class="bg-wled-card border border-wled-border rounded-2xl p-5 shadow-xl relative overflow-hidden">
+            <div id="timerProgressBar" class="absolute top-0 left-0 h-1 bg-gradient-to-r from-sky-500 to-indigo-500 transition-all duration-500" style="width: 0%;"></div>
+
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <!-- Title & Status -->
+                <div class="flex items-center gap-3 shrink-0">
+                    <div class="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 flex items-center justify-center">
+                        <i class="fa-solid fa-stopwatch text-lg"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-base font-bold text-white">Scene Broadcast Timer</h2>
+                        <p id="timerStatusText" class="text-xs text-slate-400">Send a scene or power command after a countdown</p>
+                    </div>
+                </div>
+
+                <!-- Timer Controls -->
+                <div class="flex flex-wrap items-center gap-3">
+                    <!-- Target Action / Scene -->
+                    <div class="flex items-center gap-2 bg-slate-900/70 border border-slate-700/80 rounded-xl px-3 py-2">
+                        <label for="timerAction" class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Scene</label>
+                        <select id="timerAction" onchange="handleTimerActionChange()" class="bg-transparent text-sm text-white focus:outline-none max-w-[180px]">
+                            <option value="off" class="bg-slate-900">Turn Off</option>
+                            <option value="on" class="bg-slate-900">Turn On</option>
+                            <option value="color" class="bg-slate-900">Solid Color</option>
+                        </select>
+                        <input type="color" id="timerColor" value="#ff3b30" class="hidden !w-7 !h-7 rounded-lg cursor-pointer" title="Custom Broadcast Color">
+                    </div>
+
+                    <!-- Duration Inputs -->
+                    <div class="flex items-center gap-1.5 bg-slate-900/70 border border-slate-700/80 rounded-xl px-3 py-1.5">
+                        <input id="timerMinutes" type="number" min="0" max="999" value="15"
+                            class="w-12 bg-transparent text-center font-mono text-sm font-semibold text-white focus:outline-none" title="Minutes">
+                        <span class="text-xs text-slate-500">m</span>
+                        <input id="timerSeconds" type="number" min="0" max="59" value="0"
+                            class="w-10 bg-transparent text-center font-mono text-sm font-semibold text-white focus:outline-none" title="Seconds">
+                        <span class="text-xs text-slate-500">s</span>
+                    </div>
+
+                    <!-- Countdown Display & Action Buttons -->
+                    <div id="timerCountdownDisplay" class="hidden font-mono text-lg font-bold text-sky-400 bg-sky-500/10 border border-sky-500/30 rounded-xl px-3.5 py-1.5">
+                        00:00
+                    </div>
+
+                    <button id="timerStartBtn" onclick="startBroadcastTimer()" class="px-4 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-semibold text-sm shadow-lg shadow-indigo-500/20 transition flex items-center gap-2">
+                        <i class="fa-solid fa-play text-xs"></i> Start
+                    </button>
+                    <button id="timerCancelBtn" onclick="cancelBroadcastTimer()" class="hidden px-4 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 font-semibold text-sm transition flex items-center gap-2">
+                        <i class="fa-solid fa-stop text-xs"></i> Cancel
+                    </button>
+                    <button id="timerRestoreBtn" onclick="restorePreviousScenes()" class="hidden px-4 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-semibold text-sm transition flex items-center gap-2" title="Revert targeted ESP32s to their previous state">
+                        <i class="fa-solid fa-rotate-left text-xs"></i> Stop Alarm / Go Back
+                    </button>
+                </div>
+            </div>
+
+            <!-- Target ESP32 Checkboxes & Quick Duration Chips -->
+            <div class="mt-4 pt-3.5 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs font-medium text-slate-400 mr-1">Targets:</span>
+                    <div id="timerTargets" class="flex flex-wrap items-center gap-2">
+                        <!-- Checkboxes populated dynamically -->
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <span class="text-[11px] text-slate-500 mr-1">Quick:</span>
+                    <button type="button" onclick="setQuickDuration(1, 0)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs transition">1m</button>
+                    <button type="button" onclick="setQuickDuration(5, 0)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs transition">5m</button>
+                    <button type="button" onclick="setQuickDuration(15, 0)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs transition">15m</button>
+                    <button type="button" onclick="setQuickDuration(30, 0)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs transition">30m</button>
+                    <button type="button" onclick="setQuickDuration(60, 0)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs transition">1h</button>
+                </div>
+            </div>
+        </section>
+
+        <div id="devicesGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <!-- Device Cards will be dynamically injected here -->
+        </div>
+    </main>
+
+    <!-- Toast Notification Box (Replaces alert()) -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Add Device Modal -->
+    <div id="addDeviceModal" class="fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-wled-card border border-wled-border rounded-2xl max-w-md w-full p-6 shadow-2xl transform transition-all">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-microchip text-sky-400"></i> Add WLED Instance
+                </h2>
+                <button onclick="closeAddModal()" class="text-slate-400 hover:text-white p-1">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <form id="addDeviceForm" onsubmit="handleAddDevice(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-medium text-slate-400 uppercase tracking-wider mb-1.5">Friendly Name</label>
+                    <input type="text" id="newDeviceName" placeholder="e.g., Living Room Strip" required
+                        class="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-400 uppercase tracking-wider mb-1.5">IP Address or Hostname</label>
+                    <input type="text" id="newDeviceIp" placeholder="e.g., 192.168.0.191 or wled-desk.local" required
+                        class="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500">
+                </div>
+                <div class="flex justify-end gap-3 pt-2">
+                    <button type="button" onclick="closeAddModal()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-medium transition">
+                        Cancel
+                    </button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-sm font-semibold transition">
+                        Add Controller
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * WLED Multi-Controller Hub Logic
+         * Uses WLED JSON API (/json/state, /json/info, /json/effects)
+         * Stores configured ESP32 instances in localStorage.
+         */
+
+        const STORAGE_KEY = 'wled_hub_devices_v1';
+
+        // Default initial device requested by user
+        const DEFAULT_DEVICES = [
+            {
+                id: 'wled-primary-190',
+                name: 'Main WLED Controller',
+                ip: '192.168.0.190'
+            }
+        ];
+
+        // Popular fallback effects if fetching full list from ESP32 fails or is pending
+        const FALLBACK_EFFECTS = [
+            { id: 0, name: "Solid" },
+            { id: 1, name: "Blink" },
+            { id: 2, name: "Breathe" },
+            { id: 3, name: "Wipe" },
+            { id: 9, name: "Rainbow" },
+            { id: 10, name: "Rainbow Cycle" },
+            { id: 12, name: "Fade" },
+            { id: 13, name: "Theater Chase" },
+            { id: 28, name: "Chase" },
+            { id: 38, name: "Aurora" },
+            { id: 42, name: "Fireworks" },
+            { id: 46, name: "Twinkle" },
+            { id: 63, name: "Pride 2015" },
+            { id: 65, name: "Palette" },
+            { id: 66, name: "Fire 2012" },
+            { id: 74, name: "Colortwinkles" },
+            { id: 80, name: "Twinklefox" },
+            { id: 101, name: "Pacifica" }
+        ];
+
+        // Application State
+        let devices = [];
+        let deviceStates = {}; // Holds live state, info, effects, and online status keyed by device.id
+        let debounceTimers = {};
+        let broadcastTimer = {
+            intervalId: null,
+            endTime: null,
+            totalSeconds: 0,
+            selectedIds: new Set(),
+            previousStates: {} // Snapshot of each device's state before broadcast
+        };
+
+        // Initialize on page load
+        window.addEventListener('DOMContentLoaded', () => {
+            loadDevices();
+            devices.forEach(d => broadcastTimer.selectedIds.add(d.id));
+            renderAllCards();
+            refreshAllDevices();
+        });
+
+        /**
+         * Load device list from localStorage or fall back to 192.168.0.190
+         */
+        function loadDevices() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    if (Array.isArray(parsed) && parsed.length > 0) {
+                        devices = parsed;
+                        return;
+                    }
+                }
+            } catch (e) {
+                console.error("Failed to read localStorage:", e);
+            }
+            devices = [...DEFAULT_DEVICES];
+            saveDevices();
+        }
+
+        /**
+         * Save device list to localStorage
+         */
+        function saveDevices() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(devices));
+            } catch (e) {
+                console.error("Failed to save localStorage:", e);
+            }
+        }
+
+        /**
+         * Sanitize IP / Hostname input into clean base URL
+         */
+        function getBaseUrl(ip) {
+            let clean = ip.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+            return `http://${clean}`;
+        }
+
+        /**
+         * Fetch full JSON payload (/json) from a single WLED device
+         */
+        async function fetchDeviceData(device) {
+            const baseUrl = getBaseUrl(device.ip);
+            updateCardStatusUI(device.id, 'syncing');
+
+            try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 4500);
+
+                const response = await fetch(`${baseUrl}/json`, {
+                    method: 'GET',
+                    signal: controller.signal
+                });
+                clearTimeout(timeoutId);
+
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+                const data = await response.json();
+
+                // Extract relevant state, info, and effects
+                const seg = (data.state && data.state.seg && data.state.seg[0]) ? data.state.seg[0] : {};
+                const colArr = Array.isArray(seg.col) ? seg.col : [[255, 160, 0], [0, 0, 0], [0, 0, 0]];
+                const rgb1 = colArr[0] || [255, 160, 0];
+                const rgb2 = colArr[1] || [0, 0, 0];
+                const rgb3 = colArr[2] || [0, 0, 0];
+
+                deviceStates[device.id] = {
+                    online: true,
+                    on: data.state?.on ?? false,
+                    bri: data.state?.bri ?? 128,
+                    ps: data.state?.ps ?? -1,
+                    fx: seg.fx ?? 0,
+                    sx: seg.sx ?? 128,
+                    ix: seg.ix ?? 128,
+                    colors: [
+                        rgbToHex(rgb1[0], rgb1[1], rgb1[2]),
+                        rgbToHex(rgb2[0], rgb2[1], rgb2[2]),
+                        rgbToHex(rgb3[0], rgb3[1], rgb3[2])
+                    ],
+                    activeColorSlot: deviceStates[device.id]?.activeColorSlot ?? 0,
+                    wledName: data.info?.name || device.name,
+                    ledCount: data.info?.leds?.count || 0,
+                    version: data.info?.ver || '',
+                    effects: Array.isArray(data.effects) ? data.effects : null,
+                    presetsByName: deviceStates[device.id]?.presetsByName || {}
+                };
+
+                // Fetch /presets.json in parallel so we can match scenes by name
+                fetchDevicePresets(device);
+
+                syncCardUI(device.id);
+            } catch (error) {
+                console.warn(`Unable to reach WLED at ${baseUrl}:`, error);
+                deviceStates[device.id] = {
+                    ...(deviceStates[device.id] || {}),
+                    online: false,
+                    errorMsg: error.name === 'AbortError' ? 'Connection timed out' : 'Unreachable (Check Wi-Fi / HTTP)'
+                };
+                syncCardUI(device.id);
+            }
+        }
+
+        /**
+         * Fetch /presets.json from a single WLED device and index preset names -> IDs
+         */
+        async function fetchDevicePresets(device) {
+            const baseUrl = getBaseUrl(device.ip);
+            try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 4500);
+                const response = await fetch(`${baseUrl}/presets.json`, {
+                    method: 'GET',
+                    signal: controller.signal
+                });
+                clearTimeout(timeoutId);
+                if (!response.ok) return;
+
+                const presetsData = await response.json();
+                const presetsByName = {};
+
+                Object.entries(presetsData).forEach(([idStr, presetObj]) => {
+                    const id = parseInt(idStr, 10);
+                    if (id > 0 && presetObj && typeof presetObj.n === 'string' && presetObj.n.trim() !== '') {
+                        presetsByName[presetObj.n.trim().toLowerCase()] = {
+                            id: id,
+                            name: presetObj.n.trim()
+                        };
+                    }
+                });
+
+                if (deviceStates[device.id]) {
+                    deviceStates[device.id].presetsByName = presetsByName;
+                }
+                updateTimerSceneOptions();
+            } catch (err) {
+                console.warn(`Could not fetch presets.json from ${baseUrl}:`, err);
+            }
+        }
+
+        /**
+         * Rebuild the Scene Broadcast Timer dropdown using discovered preset names
+         */
+        function updateTimerSceneOptions() {
+            const select = document.getElementById('timerAction');
+            if (!select) return;
+
+            const currentVal = select.value;
+            const uniquePresets = new Map();
+
+            devices.forEach(dev => {
+                const map = deviceStates[dev.id]?.presetsByName;
+                if (!map) return;
+                Object.entries(map).forEach(([key, info]) => {
+                    if (!uniquePresets.has(key)) {
+                        uniquePresets.set(key, info.name);
+                    }
+                });
+            });
+
+            const sortedNames = Array.from(uniquePresets.entries()).sort((a, b) => a[1].localeCompare(b[1]));
+
+            let html = `
+                <option value="off" class="bg-slate-900">Turn Off</option>
+                <option value="on" class="bg-slate-900">Turn On</option>
+                <option value="color" class="bg-slate-900">Solid Color</option>
+            `;
+
+            if (sortedNames.length > 0) {
+                html += `<optgroup label="Saved Presets (by Name)" class="bg-slate-900 text-slate-400">`;
+                sortedNames.forEach(([key, name]) => {
+                    html += `<option value="psname:${escapeHtml(key)}" class="bg-slate-900 text-white">${escapeHtml(name)}</option>`;
+                });
+                html += `</optgroup>`;
+            }
+
+            select.innerHTML = html;
+
+            // Preserve previous selection if it still exists
+            if (Array.from(select.options).some(opt => opt.value === currentVal)) {
+                select.value = currentVal;
+            }
+            handleTimerActionChange();
+        }
+
+        /**
+         * Send state update POST request to WLED /json/state
+         */
+        async function sendWledState(deviceId, payload, immediate = false) {
+            const device = devices.find(d => d.id === deviceId);
+            if (!device) return;
+
+            const executeRequest = async () => {
+                const baseUrl = getBaseUrl(device.ip);
+                try {
+                    const response = await fetch(`${baseUrl}/json/state`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    const resJson = await response.json();
+
+                    if (resJson.success) {
+                        if (!deviceStates[deviceId]?.online) {
+                            fetchDeviceData(device);
+                        }
+                    }
+                } catch (err) {
+                    showToast(`Failed to update ${device.name}: Device offline or blocked`, 'error');
+                    updateCardStatusUI(deviceId, 'offline');
+                }
+            };
+
+            if (immediate) {
+                executeRequest();
+            } else {
+                // Debounce slider drags to avoid flooding the ESP32
+                clearTimeout(debounceTimers[deviceId]);
+                debounceTimers[deviceId] = setTimeout(executeRequest, 120);
+            }
+        }
+
+        /**
+         * Refresh all configured devices
+         */
+        function refreshAllDevices() {
+            devices.forEach(dev => fetchDeviceData(dev));
+        }
+
+        /**
+         * Turn ALL configured devices ON or OFF
+         */
+        function masterPower(turnOn) {
+            devices.forEach(dev => {
+                if (deviceStates[dev.id]) {
+                    deviceStates[dev.id].on = turnOn;
+                    syncCardUI(dev.id);
+                }
+                sendWledState(dev.id, { on: turnOn }, true);
+            });
+            showToast(`Sent ${turnOn ? 'Power ON' : 'Power OFF'} to all controllers`, 'info');
+        }
+
+        /**
+         * Render all device cards into the grid
+         */
+        function renderAllCards() {
+            const grid = document.getElementById('devicesGrid');
+            renderTimerTargets();
+            if (devices.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full text-center py-16 bg-wled-card/50 border border-dashed border-slate-700 rounded-2xl">
+                        <i class="fa-solid fa-plug-circle-plus text-4xl text-slate-500 mb-3"></i>
+                        <h3 class="text-lg font-semibold text-slate-300">No WLED Controllers Added</h3>
+                        <p class="text-sm text-slate-400 mt-1 mb-4">Add your first ESP32 IP address to begin controlling your lights.</p>
+                        <button onclick="openAddModal()" class="px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm transition">
+                            + Add ESP32 Device
+                        </button>
+                    </div>
+                `;
+                return;
+            }
+
+            grid.innerHTML = devices.map(device => createCardHTML(device)).join('');
+            devices.forEach(device => syncCardUI(device.id));
+        }
+
+        /**
+         * Generate HTML template for a single WLED controller card
+         */
+        function createCardHTML(device) {
+            const baseUrl = getBaseUrl(device.ip);
+            return `
+            <div id="card-${device.id}" class="bg-wled-card border border-wled-border rounded-2xl p-5 shadow-xl flex flex-col justify-between transition-all duration-300 relative overflow-hidden">
+                <!-- Top Ambient Glow Accent -->
+                <div id="glow-${device.id}" class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-sky-500 via-indigo-500 to-purple-500 opacity-30 transition-opacity duration-300"></div>
+
+                <div>
+                    <!-- Card Header -->
+                    <div class="flex items-start justify-between gap-3 mb-4">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2">
+                                <span id="status-dot-${device.id}" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0" title="Connecting..."></span>
+                                <h2 id="title-${device.id}" class="font-bold text-lg text-white truncate">${escapeHtml(device.name)}</h2>
+                            </div>
+                            <div class="flex items-center gap-2 mt-1 text-xs text-slate-400">
+                                <a href="${baseUrl}" target="_blank" rel="noopener noreferrer" class="hover:text-sky-400 transition flex items-center gap-1 font-mono">
+                                    ${escapeHtml(device.ip)} <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+                                </a>
+                                <span id="meta-${device.id}" class="text-slate-500">• Connecting...</span>
+                            </div>
+                        </div>
+
+                        <!-- Power Toggle & Card Actions -->
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button onclick="fetchDeviceDataById('${device.id}')" class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white transition" title="Refresh State">
+                                <i class="fa-solid fa-arrows-rotate text-xs"></i>
+                            </button>
+                            <button onclick="removeDevice('${device.id}')" class="p-2 rounded-xl bg-slate-800/80 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 transition" title="Remove Controller">
+                                <i class="fa-solid fa-trash-can text-xs"></i>
+                            </button>
+                            <button id="pwr-btn-${device.id}" onclick="togglePower('${device.id}')"
+                                class="w-11 h-11 rounded-xl bg-slate-800 border border-slate-700 text-slate-400 flex items-center justify-center transition-all duration-200 shadow-inner"
+                                title="Toggle Power">
+                                <i class="fa-solid fa-power-off text-lg"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Offline Warning Overlay Banner inside card if unreachable -->
+                    <div id="offline-alert-${device.id}" class="hidden mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/25 text-xs text-rose-300 flex items-center justify-between gap-2">
+                        <span><i class="fa-solid fa-triangle-exclamation mr-1.5"></i><span id="offline-msg-${device.id}">Device offline</span></span>
+                        <button onclick="fetchDeviceDataById('${device.id}')" class="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 font-medium text-rose-200 transition">Retry</button>
+                    </div>
+
+                    <!-- Brightness Control -->
+                    <div class="mb-5 bg-slate-900/60 p-3.5 rounded-xl border border-slate-800/80">
+                        <div class="flex justify-between items-center mb-2">
+                            <label class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                                <i class="fa-solid fa-sun text-amber-400"></i> Brightness
+                            </label>
+                            <span id="bri-val-${device.id}" class="text-xs font-mono font-semibold text-sky-400">50%</span>
+                        </div>
+                        <input id="bri-slider-${device.id}" type="range" min="1" max="255" value="128"
+                            oninput="handleBrightnessChange('${device.id}', this.value)"
+                            class="w-full">
+                    </div>
+
+                    <!-- Segment Colors (Primary, Secondary, Background) & Quick Swatches -->
+                    <div class="mb-5 bg-slate-900/40 p-3.5 rounded-xl border border-slate-800/80">
+                        <div class="flex items-center justify-between mb-2.5">
+                            <label class="text-xs font-semibold uppercase tracking-wider text-slate-400">Segment Colors</label>
+                            <button onclick="swapColors('${device.id}')" class="text-[11px] text-slate-400 hover:text-sky-400 transition flex items-center gap-1" title="Swap Color 1 & Color 2">
+                                <i class="fa-solid fa-right-left"></i> Swap 1/2
+                            </button>
+                        </div>
+
+                        <!-- 3 Color Slots: Color 1 (Primary), Color 2 (Secondary), Color 3 (Background) -->
+                        <div class="grid grid-cols-3 gap-2.5 mb-3">
+                            <div id="slot-wrap-${device.id}-0" onclick="selectColorSlot('${device.id}', 0)"
+                                class="p-1.5 rounded-xl border-2 border-sky-500 bg-slate-900/90 cursor-pointer transition">
+                                <div class="flex items-center justify-between mb-1 px-0.5">
+                                    <span class="text-[10px] font-semibold text-slate-300">1 • Primary</span>
+                                </div>
+                                <input id="color-picker-${device.id}-0" type="color" value="#ffa000"
+                                    onclick="selectColorSlot('${device.id}', 0)"
+                                    onchange="handleSlotColorChange('${device.id}', 0, this.value)"
+                                    oninput="handleSlotColorChange('${device.id}', 0, this.value)"
+                                    class="!h-8">
+                            </div>
+
+                            <div id="slot-wrap-${device.id}-1" onclick="selectColorSlot('${device.id}', 1)"
+                                class="p-1.5 rounded-xl border border-slate-700/80 bg-slate-900/50 cursor-pointer transition">
+                                <div class="flex items-center justify-between mb-1 px-0.5">
+                                    <span class="text-[10px] font-semibold text-slate-400">2 • Accent</span>
+                                </div>
+                                <input id="color-picker-${device.id}-1" type="color" value="#000000"
+                                    onclick="selectColorSlot('${device.id}', 1)"
+                                    onchange="handleSlotColorChange('${device.id}', 1, this.value)"
+                                    oninput="handleSlotColorChange('${device.id}', 1, this.value)"
+                                    class="!h-8">
+                            </div>
+
+                            <div id="slot-wrap-${device.id}-2" onclick="selectColorSlot('${device.id}', 2)"
+                                class="p-1.5 rounded-xl border border-slate-700/80 bg-slate-900/50 cursor-pointer transition">
+                                <div class="flex items-center justify-between mb-1 px-0.5">
+                                    <span class="text-[10px] font-semibold text-slate-400">3 • Bg</span>
+                                </div>
+                                <input id="color-picker-${device.id}-2" type="color" value="#000000"
+                                    onclick="selectColorSlot('${device.id}', 2)"
+                                    onchange="handleSlotColorChange('${device.id}', 2, this.value)"
+                                    oninput="handleSlotColorChange('${device.id}', 2, this.value)"
+                                    class="!h-8">
+                            </div>
+                        </div>
+
+                        <!-- Quick Color Swatches (Applies to currently selected slot) -->
+                        <div class="flex items-center justify-between gap-2 pt-1">
+                            <span id="active-slot-label-${device.id}" class="text-[11px] font-medium text-sky-400">Set #1:</span>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" onclick="setQuickColor('${device.id}', '#ff3b30')" class="w-6 h-6 rounded-full bg-[#ff3b30] border border-white/20 hover:scale-110 transition" title="Red"></button>
+                                <button type="button" onclick="setQuickColor('${device.id}', '#34c759')" class="w-6 h-6 rounded-full bg-[#34c759] border border-white/20 hover:scale-110 transition" title="Green"></button>
+                                <button type="button" onclick="setQuickColor('${device.id}', '#0a84ff')" class="w-6 h-6 rounded-full bg-[#0a84ff] border border-white/20 hover:scale-110 transition" title="Blue"></button>
+                                <button type="button" onclick="setQuickColor('${device.id}', '#ffdfaa')" class="w-6 h-6 rounded-full bg-[#ffdfaa] border border-white/20 hover:scale-110 transition" title="Warm White"></button>
+                                <button type="button" onclick="setQuickColor('${device.id}', '#000000')" class="w-6 h-6 rounded-full bg-black border border-slate-500 hover:scale-110 transition" title="Black / Off"></button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Saved Scene Dropdown (per ESP32) -->
+                    <div class="mb-4">
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Saved Scene</label>
+                        <div class="relative">
+                            <select id="ps-select-${device.id}" onchange="handlePresetSelect('${device.id}', this.value)"
+                                class="w-full appearance-none bg-slate-900 border border-slate-700 text-slate-100 text-sm rounded-xl px-3.5 py-2.5 pr-8 focus:outline-none focus:border-sky-500 transition">
+                                <option value="">— Select a Saved Scene —</option>
+                            </select>
+                            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-slate-400">
+                                <i class="fa-solid fa-chevron-down text-xs"></i>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Effect Selector -->
+                    <div class="mb-4">
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Effect Mode</label>
+                        <div class="relative">
+                            <select id="fx-select-${device.id}" onchange="handleEffectChange('${device.id}', this.value)"
+                                class="w-full appearance-none bg-slate-900 border border-slate-700 text-slate-100 text-sm rounded-xl px-3.5 py-2.5 pr-8 focus:outline-none focus:border-sky-500 transition">
+                                ${FALLBACK_EFFECTS.map(fx => `<option value="${fx.id}">${fx.name}</option>`).join('')}
+                            </select>
+                            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-slate-400">
+                                <i class="fa-solid fa-chevron-down text-xs"></i>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Effect Speed & Intensity -->
+                    <div class="grid grid-cols-2 gap-3 mb-5">
+                        <div class="bg-slate-900/50 p-3 rounded-xl border border-slate-800/80">
+                            <div class="flex justify-between items-center mb-1.5">
+                                <span class="text-[11px] font-medium text-slate-400">Speed</span>
+                                <span id="sx-val-${device.id}" class="text-[11px] font-mono text-slate-300">128</span>
+                            </div>
+                            <input id="sx-slider-${device.id}" type="range" min="0" max="255" value="128"
+                                oninput="handleSpeedChange('${device.id}', this.value)" class="w-full">
+                        </div>
+                        <div class="bg-slate-900/50 p-3 rounded-xl border border-slate-800/80">
+                            <div class="flex justify-between items-center mb-1.5">
+                                <span class="text-[11px] font-medium text-slate-400">Intensity</span>
+                                <span id="ix-val-${device.id}" class="text-[11px] font-mono text-slate-300">128</span>
+                            </div>
+                            <input id="ix-slider-${device.id}" type="range" min="0" max="255" value="128"
+                                oninput="handleIntensityChange('${device.id}', this.value)" class="w-full">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Quick Presets Footer -->
+                <div class="pt-3 border-t border-slate-800 flex items-center justify-between gap-2">
+                    <span class="text-xs font-medium text-slate-400">Presets:</span>
+                    <div class="flex items-center gap-1.5">
+                        ${[1, 2, 3, 4, 5].map(presetId => `
+                            <button onclick="activatePreset('${device.id}', ${presetId})"
+                                class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-sky-500 hover:text-slate-950 text-slate-300 text-xs font-semibold transition border border-slate-700/80">
+                                ${presetId}
+                            </button>
+                        `).join('')}
+                    </div>
+                </div>
+            </div>
+            `;
+        }
+
+        /**
+         * Update UI elements of a card based on its stored state
+         */
+        function syncCardUI(deviceId) {
+            const state = deviceStates[deviceId];
+            if (!state) return;
+
+            const statusDot = document.getElementById(`status-dot-${deviceId}`);
+            const metaEl = document.getElementById(`meta-${deviceId}`);
+            const offlineAlert = document.getElementById(`offline-alert-${deviceId}`);
+            const offlineMsg = document.getElementById(`offline-msg-${deviceId}`);
+            const pwrBtn = document.getElementById(`pwr-btn-${deviceId}`);
+            const glowBar = document.getElementById(`glow-${deviceId}`);
+
+            if (!statusDot) return;
+
+            if (!state.online) {
+                statusDot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0';
+                metaEl.textContent = '• Offline';
+                offlineAlert.classList.remove('hidden');
+                offlineMsg.textContent = state.errorMsg || 'Unreachable';
+                glowBar.style.opacity = '0.1';
+                return;
+            }
+
+            // Device is online
+            statusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] shrink-0';
+            offlineAlert.classList.add('hidden');
+            metaEl.textContent = `• ${state.ledCount} LEDs${state.version ? ` • v${state.version}` : ''}`;
+
+            // Power button state
+            const primaryHex = (state.colors && state.colors[0]) ? state.colors[0] : '#38bdf8';
+            if (state.on) {
+                pwrBtn.className = 'w-11 h-11 rounded-xl bg-sky-500 text-slate-950 flex items-center justify-center transition-all duration-200 shadow-lg shadow-sky-500/30 font-bold';
+                glowBar.style.opacity = '1';
+                glowBar.style.background = state.colors
+                    ? `linear-gradient(90deg, ${state.colors[0]}, ${state.colors[1]}, ${state.colors[2]})`
+                    : primaryHex;
+            } else {
+                pwrBtn.className = 'w-11 h-11 rounded-xl bg-slate-800 border border-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-all duration-200';
+                glowBar.style.opacity = '0.2';
+            }
+
+            // Brightness
+            const briSlider = document.getElementById(`bri-slider-${deviceId}`);
+            const briVal = document.getElementById(`bri-val-${deviceId}`);
+            if (briSlider && briVal) {
+                briSlider.value = state.bri;
+                briVal.textContent = `${Math.round((state.bri / 255) * 100)}%`;
+            }
+
+            // Sync all 3 Color Pickers & Active Slot highlight
+            const colors = state.colors || ['#ffa000', '#000000', '#000000'];
+            const activeSlot = state.activeColorSlot ?? 0;
+            const slotNames = ['Set #1:', 'Set #2:', 'Set Bg:'];
+
+            [0, 1, 2].forEach(idx => {
+                const picker = document.getElementById(`color-picker-${deviceId}-${idx}`);
+                const wrap = document.getElementById(`slot-wrap-${deviceId}-${idx}`);
+                if (picker && colors[idx]) {
+                    picker.value = colors[idx];
+                }
+                if (wrap) {
+                    if (idx === activeSlot) {
+                        wrap.className = 'p-1.5 rounded-xl border-2 border-sky-500 bg-slate-900/90 cursor-pointer transition';
+                    } else {
+                        wrap.className = 'p-1.5 rounded-xl border border-slate-700/80 bg-slate-900/50 cursor-pointer transition';
+                    }
+                }
+            });
+
+            const activeSlotLabel = document.getElementById(`active-slot-label-${deviceId}`);
+            if (activeSlotLabel) {
+                activeSlotLabel.textContent = slotNames[activeSlot] || 'Set #1:';
+            }
+
+            // Populate per-device Saved Scene dropdown
+            const psSelect = document.getElementById(`ps-select-${deviceId}`);
+            if (psSelect) {
+                const map = state.presetsByName || {};
+                const entries = Object.values(map).sort((a, b) => a.name.localeCompare(b.name));
+                const optionsHtml = entries.length > 0
+                    ? `<option value="">— Select a Saved Scene —</option>` +
+                      entries.map(p => `<option value="${p.id}">${escapeHtml(p.name)} (#${p.id})</option>`).join('')
+                    : `<option value="">— No Saved Scenes Found —</option>`;
+
+                if (psSelect.innerHTML !== optionsHtml) {
+                    psSelect.innerHTML = optionsHtml;
+                }
+                psSelect.value = (state.ps && state.ps > 0 && entries.some(p => p.id === state.ps)) ? String(state.ps) : '';
+            }
+
+            // Populate full effects list from ESP32 if available
+            const fxSelect = document.getElementById(`fx-select-${deviceId}`);
+            if (fxSelect) {
+                if (state.effects && state.effects.length > 0 && fxSelect.options.length !== state.effects.length) {
+                    fxSelect.innerHTML = state.effects
+                        .map((fxName, idx) => `<option value="${idx}">${escapeHtml(fxName)}</option>`)
+                        .join('');
+                }
+                fxSelect.value = state.fx;
+            }
+
+            // Speed & Intensity
+            const sxSlider = document.getElementById(`sx-slider-${deviceId}`);
+            const sxVal = document.getElementById(`sx-val-${deviceId}`);
+            if (sxSlider && sxVal) {
+                sxSlider.value = state.sx;
+                sxVal.textContent = state.sx;
+            }
+
+            const ixSlider = document.getElementById(`ix-slider-${deviceId}`);
+            const ixVal = document.getElementById(`ix-val-${deviceId}`);
+            if (ixSlider && ixVal) {
+                ixSlider.value = state.ix;
+                ixVal.textContent = state.ix;
+            }
+        }
+
+        function updateCardStatusUI(deviceId, status) {
+            const statusDot = document.getElementById(`status-dot-${deviceId}`);
+            if (!statusDot) return;
+            if (status === 'syncing') {
+                statusDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping shrink-0';
+            } else if (status === 'offline') {
+                statusDot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0';
+            }
+        }
+
+        // --- Interactive Control Handlers ---
+
+        function fetchDeviceDataById(deviceId) {
+            const dev = devices.find(d => d.id === deviceId);
+            if (dev) fetchDeviceData(dev);
+        }
+
+        function togglePower(deviceId) {
+            const current = deviceStates[deviceId]?.on ?? false;
+            const nextState = !current;
+            deviceStates[deviceId] = { ...(deviceStates[deviceId] || { online: true }), on: nextState };
+            syncCardUI(deviceId);
+            sendWledState(deviceId, { on: nextState }, true);
+        }
+
+        function handleBrightnessChange(deviceId, val) {
+            const bri = parseInt(val, 10);
+            document.getElementById(`bri-val-${deviceId}`).textContent = `${Math.round((bri / 255) * 100)}%`;
+            if (deviceStates[deviceId]) deviceStates[deviceId].bri = bri;
+            sendWledState(deviceId, { on: true, bri: bri }, false);
+        }
+
+        function selectColorSlot(deviceId, slotIdx) {
+            if (!deviceStates[deviceId]) {
+                deviceStates[deviceId] = { online: true, colors: ['#ffa000', '#000000', '#000000'] };
+            }
+            deviceStates[deviceId].activeColorSlot = slotIdx;
+            syncCardUI(deviceId);
+        }
+
+        function handleSlotColorChange(deviceId, slotIdx, hex) {
+            if (!deviceStates[deviceId]) {
+                deviceStates[deviceId] = { online: true, colors: ['#ffa000', '#000000', '#000000'] };
+            }
+            if (!Array.isArray(deviceStates[deviceId].colors)) {
+                deviceStates[deviceId].colors = ['#ffa000', '#000000', '#000000'];
+            }
+
+            deviceStates[deviceId].colors[slotIdx] = hex;
+            deviceStates[deviceId].activeColorSlot = slotIdx;
+            deviceStates[deviceId].on = true;
+            syncCardUI(deviceId);
+
+            // Send full 3-color array to WLED segment 0 so slots 1, 2, and 3 stay preserved
+            const colPayload = deviceStates[deviceId].colors.map(c => {
+                const rgb = hexToRgb(c);
+                return [rgb.r, rgb.g, rgb.b];
+            });
+
+            sendWledState(deviceId, {
+                on: true,
+                seg: [{ id: 0, col: colPayload }]
+            }, false);
+        }
+
+        function setQuickColor(deviceId, hex) {
+            const slotIdx = deviceStates[deviceId]?.activeColorSlot ?? 0;
+            const picker = document.getElementById(`color-picker-${deviceId}-${slotIdx}`);
+            if (picker) picker.value = hex;
+            handleSlotColorChange(deviceId, slotIdx, hex);
+        }
+
+        function swapColors(deviceId) {
+            const state = deviceStates[deviceId];
+            if (!state || !Array.isArray(state.colors)) return;
+
+            const temp = state.colors[0];
+            state.colors[0] = state.colors[1];
+            state.colors[1] = temp;
+            state.on = true;
+            syncCardUI(deviceId);
+
+            const colPayload = state.colors.map(c => {
+                const rgb = hexToRgb(c);
+                return [rgb.r, rgb.g, rgb.b];
+            });
+
+            sendWledState(deviceId, {
+                on: true,
+                seg: [{ id: 0, col: colPayload }]
+            }, true);
+        }
+
+        function handleEffectChange(deviceId, fxId) {
+            const fx = parseInt(fxId, 10);
+            if (deviceStates[deviceId]) {
+                deviceStates[deviceId].fx = fx;
+                deviceStates[deviceId].on = true;
+                syncCardUI(deviceId);
+            }
+            sendWledState(deviceId, {
+                on: true,
+                seg: [{ id: 0, fx: fx }]
+            }, true);
+        }
+
+        function handleSpeedChange(deviceId, val) {
+            const sx = parseInt(val, 10);
+            document.getElementById(`sx-val-${deviceId}`).textContent = sx;
+            if (deviceStates[deviceId]) deviceStates[deviceId].sx = sx;
+            sendWledState(deviceId, { seg: [{ id: 0, sx: sx }] }, false);
+        }
+
+        function handleIntensityChange(deviceId, val) {
+            const ix = parseInt(val, 10);
+            document.getElementById(`ix-val-${deviceId}`).textContent = ix;
+            if (deviceStates[deviceId]) deviceStates[deviceId].ix = ix;
+            sendWledState(deviceId, { seg: [{ id: 0, ix: ix }] }, false);
+        }
+
+        function handlePresetSelect(deviceId, presetIdStr) {
+            if (!presetIdStr) return;
+            const presetId = parseInt(presetIdStr, 10);
+            if (!isNaN(presetId) && presetId > 0) {
+                activatePreset(deviceId, presetId);
+            }
+        }
+
+        function activatePreset(deviceId, presetId) {
+            sendWledState(deviceId, { on: true, ps: presetId }, true);
+            showToast(`Loaded Preset ${presetId}`, 'info');
+            setTimeout(() => fetchDeviceDataById(deviceId), 400);
+        }
+
+        // --- Modal & Device Management ---
+
+        function openAddModal() {
+            const modal = document.getElementById('addDeviceModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            document.getElementById('newDeviceName').focus();
+        }
+
+        function closeAddModal() {
+            const modal = document.getElementById('addDeviceModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            document.getElementById('addDeviceForm').reset();
+        }
+
+        function handleAddDevice(event) {
+            event.preventDefault();
+            const nameInput = document.getElementById('newDeviceName').value.trim();
+            const ipInput = document.getElementById('newDeviceIp').value.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+
+            if (!nameInput || !ipInput) return;
+
+            const newDev = {
+                id: 'wled-' + Date.now(),
+                name: nameInput,
+                ip: ipInput
+            };
+
+            devices.push(newDev);
+            broadcastTimer.selectedIds.add(newDev.id);
+            saveDevices();
+            closeAddModal();
+            renderAllCards();
+            fetchDeviceData(newDev);
+            showToast(`Added ${nameInput}`, 'success');
+        }
+
+        function removeDevice(deviceId) {
+            const dev = devices.find(d => d.id === deviceId);
+            devices = devices.filter(d => d.id !== deviceId);
+            broadcastTimer.selectedIds.delete(deviceId);
+            delete deviceStates[deviceId];
+            saveDevices();
+            renderAllCards();
+            updateTimerSceneOptions();
+            if (dev) showToast(`Removed ${dev.name}`, 'info');
+        }
+
+        // --- Scene Broadcast Timer ---
+
+        function renderTimerTargets() {
+            const container = document.getElementById('timerTargets');
+            if (!container) return;
+
+            if (devices.length === 0) {
+                container.innerHTML = `<span class="text-xs text-slate-500">No controllers available</span>`;
+                return;
+            }
+
+            container.innerHTML = devices.map(dev => {
+                const checked = broadcastTimer.selectedIds.has(dev.id) ? 'checked' : '';
+                return `
+                    <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-700/80 text-xs text-slate-200 cursor-pointer hover:border-sky-500/60 transition">
+                        <input type="checkbox" ${checked} onchange="toggleTimerTarget('${dev.id}', this.checked)" class="accent-sky-500 rounded">
+                        <span>${escapeHtml(dev.name)}</span>
+                    </label>
+                `;
+            }).join('');
+        }
+
+        function toggleTimerTarget(deviceId, isSelected) {
+            if (isSelected) {
+                broadcastTimer.selectedIds.add(deviceId);
+            } else {
+                broadcastTimer.selectedIds.delete(deviceId);
+            }
+        }
+
+        function handleTimerActionChange() {
+            const action = document.getElementById('timerAction').value;
+            const colorInput = document.getElementById('timerColor');
+            colorInput.classList.toggle('hidden', action !== 'color');
+        }
+
+        function setQuickDuration(mins, secs) {
+            document.getElementById('timerMinutes').value = mins;
+            document.getElementById('timerSeconds').value = secs;
+        }
+
+        function startBroadcastTimer() {
+            const targets = devices.filter(d => broadcastTimer.selectedIds.has(d.id));
+            if (targets.length === 0) {
+                showToast('Select at least one ESP32 target for the timer', 'error');
+                return;
+            }
+
+            const mins = Math.max(0, parseInt(document.getElementById('timerMinutes').value, 10) || 0);
+            const secs = Math.max(0, Math.min(59, parseInt(document.getElementById('timerSeconds').value, 10) || 0));
+            const totalSeconds = (mins * 60) + secs;
+
+            if (totalSeconds <= 0) {
+                showToast('Enter a duration greater than 0 seconds', 'error');
+                return;
+            }
+
+            cancelBroadcastTimer(false);
+
+            broadcastTimer.totalSeconds = totalSeconds;
+            broadcastTimer.endTime = Date.now() + totalSeconds * 1000;
+
+            document.getElementById('timerStartBtn').classList.add('hidden');
+            document.getElementById('timerCancelBtn').classList.remove('hidden');
+            document.getElementById('timerCountdownDisplay').classList.remove('hidden');
+
+            const actionLabel = document.getElementById('timerAction').selectedOptions[0].text;
+            document.getElementById('timerStatusText').textContent = `Scheduled "${actionLabel}" for ${targets.length} controller${targets.length > 1 ? 's' : ''}`;
+
+            updateTimerDisplay();
+            broadcastTimer.intervalId = setInterval(updateTimerDisplay, 250);
+            showToast(`Timer started: ${actionLabel} in ${formatDuration(totalSeconds)}`, 'info');
+        }
+
+        function updateTimerDisplay() {
+            const remainingMs = broadcastTimer.endTime - Date.now();
+            if (remainingMs <= 0) {
+                executeBroadcastScene();
+                return;
+            }
+
+            const remainingSec = Math.ceil(remainingMs / 1000);
+            const elapsedRatio = 1 - (remainingMs / (broadcastTimer.totalSeconds * 1000));
+            document.getElementById('timerCountdownDisplay').textContent = formatDuration(remainingSec);
+            document.getElementById('timerProgressBar').style.width = `${Math.min(100, Math.max(0, elapsedRatio * 100))}%`;
+        }
+
+        function executeBroadcastScene() {
+            const action = document.getElementById('timerAction').value;
+            const actionLabel = document.getElementById('timerAction').selectedOptions[0].text;
+            const targets = devices.filter(d => broadcastTimer.selectedIds.has(d.id));
+
+            // Save snapshot of each targeted ESP32 before broadcasting
+            broadcastTimer.previousStates = {};
+            targets.forEach(dev => {
+                const st = deviceStates[dev.id];
+                if (st) {
+                    broadcastTimer.previousStates[dev.id] = {
+                        on: st.on,
+                        bri: st.bri,
+                        ps: st.ps,
+                        fx: st.fx,
+                        sx: st.sx,
+                        ix: st.ix,
+                        colors: Array.isArray(st.colors) ? [...st.colors] : ['#ffa000', '#000000', '#000000']
+                    };
+                }
+            });
+
+            let sentCount = 0;
+            let missingDevices = [];
+
+            targets.forEach(dev => {
+                let payload = { on: true };
+
+                if (action === 'off') {
+                    payload = { on: false };
+                } else if (action === 'on') {
+                    payload = { on: true };
+                } else if (action.startsWith('psname:')) {
+                    const presetKey = action.slice('psname:'.length);
+                    const match = deviceStates[dev.id]?.presetsByName?.[presetKey];
+                    if (!match) {
+                        missingDevices.push(dev.name);
+                        return;
+                    }
+                    payload = { on: true, ps: match.id };
+                } else if (action === 'color') {
+                    const rgb = hexToRgb(document.getElementById('timerColor').value);
+                    payload = { on: true, seg: [{ id: 0, fx: 0, col: [[rgb.r, rgb.g, rgb.b]] }] };
+                }
+
+                sendWledState(dev.id, payload, true);
+                sentCount++;
+                setTimeout(() => fetchDeviceDataById(dev.id), 400);
+            });
+
+            cancelBroadcastTimer(false);
+            if (Object.keys(broadcastTimer.previousStates).length > 0) {
+                document.getElementById('timerRestoreBtn').classList.remove('hidden');
+            }
+            if (missingDevices.length > 0) {
+                document.getElementById('timerStatusText').textContent = `Sent "${actionLabel}" to ${sentCount}/${targets.length} (missing on: ${missingDevices.join(', ')})`;
+                showToast(`Skipped ${missingDevices.join(', ')}: preset "${actionLabel}" not found`, 'error');
+            } else {
+                document.getElementById('timerStatusText').textContent = `Broadcasted "${actionLabel}" to ${sentCount} controller${sentCount === 1 ? '' : 's'}`;
+                showToast(`Timer complete: Broadcasted ${actionLabel}`, 'success');
+            }
+        }
+
+        function restorePreviousScenes() {
+            const entries = Object.entries(broadcastTimer.previousStates);
+            if (entries.length === 0) return;
+
+            entries.forEach(([deviceId, prev]) => {
+                const payload = (prev.ps && prev.ps > 0 && prev.on)
+                    ? { on: true, bri: prev.bri, ps: prev.ps }
+                    : {
+                        on: prev.on,
+                        bri: prev.bri,
+                        seg: [{
+                            id: 0,
+                            fx: prev.fx,
+                            sx: prev.sx,
+                            ix: prev.ix,
+                            col: prev.colors.map(c => {
+                                const rgb = hexToRgb(c);
+                                return [rgb.r, rgb.g, rgb.b];
+                            })
+                        }]
+                    };
+
+                sendWledState(deviceId, payload, true);
+                setTimeout(() => fetchDeviceDataById(deviceId), 400);
+            });
+
+            broadcastTimer.previousStates = {};
+            document.getElementById('timerRestoreBtn').classList.add('hidden');
+            document.getElementById('timerStatusText').textContent = `Restored ${entries.length} controller${entries.length === 1 ? '' : 's'} to previous scene`;
+            showToast(`Restored ${entries.length} controller${entries.length === 1 ? '' : 's'} to previous state`, 'info');
+        }
+
+        function cancelBroadcastTimer(showMessage = true) {
+            if (broadcastTimer.intervalId) {
+                clearInterval(broadcastTimer.intervalId);
+                broadcastTimer.intervalId = null;
+            }
+            broadcastTimer.endTime = null;
+            broadcastTimer.totalSeconds = 0;
+
+            document.getElementById('timerStartBtn').classList.remove('hidden');
+            document.getElementById('timerCancelBtn').classList.add('hidden');
+            document.getElementById('timerCountdownDisplay').classList.add('hidden');
+            document.getElementById('timerProgressBar').style.width = '0%';
+
+            if (showMessage) {
+                document.getElementById('timerStatusText').textContent = 'Send a scene or power command after a countdown';
+                showToast('Broadcast timer canceled', 'info');
+            }
+        }
+
+        function formatDuration(totalSecs) {
+            const h = Math.floor(totalSecs / 3600);
+            const m = Math.floor((totalSecs % 3600) / 60);
+            const s = totalSecs % 60;
+            const pad = n => String(n).padStart(2, '0');
+            return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+        }
+
+        // --- Utility Helpers ---
+
+        function rgbToHex(r, g, b) {
+            return "#" + [r, g, b].map(x => {
+                const hex = Math.max(0, Math.min(255, x)).toString(16);
+                return hex.length === 1 ? "0" + hex : hex;
+            }).join("");
+        }
+
+        function hexToRgb(hex) {
+            const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+            return result ? {
+                r: parseInt(result[1], 16),
+                g: parseInt(result[2], 16),
+                b: parseInt(result[3], 16)
+            } : { r: 255, g: 160, b: 0 };
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const colors = {
+                info: 'bg-slate-800 border-slate-700 text-slate-200',
+                success: 'bg-emerald-950/90 border-emerald-500/40 text-emerald-200',
+                error: 'bg-rose-950/90 border-rose-500/40 text-rose-200'
+            };
+            toast.className = `px-4 py-2.5 rounded-xl border shadow-xl text-xs font-medium backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(10px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
